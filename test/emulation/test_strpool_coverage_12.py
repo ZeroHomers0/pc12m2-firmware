@@ -52,8 +52,15 @@ def parse_strpool():
     return clusters, overrides
 
 
-def covered(addr, clusters, overrides):
-    if addr in overrides:
+def parse_pseudo(macros):
+    """strpool_map 内嵌的语言页伪字符串（UI_TEXT_*）不在簇/override 表内。"""
+    src = STRPOOL.read_text(encoding="utf-8", errors="replace")
+    names = set(re.findall(r"addr == (UI_TEXT_[A-Z0-9_]+)", src))
+    return {macros[n] for n in names if n in macros}
+
+
+def covered(addr, clusters, overrides, pseudo):
+    if addr in overrides or addr in pseudo:
         return True
     return any(base <= addr < base + ln for base, ln in clusters)
 
@@ -93,12 +100,15 @@ def collect_calls(macros):
 
 def main():
     clusters, overrides = parse_strpool()
-    hits, non_literal = collect_calls(collect_macros())
+    macros = collect_macros()
+    pseudo = parse_pseudo(macros)
+    hits, non_literal = collect_calls(macros)
 
-    print("  strpool: %d 簇 / %d 条 override" % (len(clusters), len(overrides)))
+    print("  strpool: %d 簇 / %d 条 override / %d 个语言伪串"
+          % (len(clusters), len(overrides), len(pseudo)))
     print("  disp_string 地址实参: %d 个" % len(hits))
 
-    missing = sorted(a for a in hits if not covered(a, clusters, overrides))
+    missing = sorted(a for a in hits if not covered(a, clusters, overrides, pseudo))
     for a in missing:
         print("  [FAIL] 0x%04X 未被 strpool 覆盖（调用点: %s）"
               % (a, ", ".join(sorted(hits[a]))))

@@ -13,6 +13,13 @@ def observe(new,screen,key,pwd,wrong):
     u.mem_write(pwd,bytes((2,3,5,6,7,8)));u.mem_write(0x100015f2,b'\0'*6)
     u.mem_write(menu,bytes((screen,0,0)))
     calls,delays=install(u,new,store,attach_store=False)
+    # 恢复出厂时双语固件会先保存中文语言(EEPROM 0xff)；该授权写入由
+    # test_bilingual_ui.py 单独验证，这里跳过以继续核对原厂复位事件契约。
+    if new:
+        lang=address(new,'ui_language_save')
+        def skip_language_reset(m,a,n,user):
+            m.reg_write(UC_ARM_REG_PC,m.reg_read(UC_ARM_REG_LR))
+        u.hook_add(UC_HOOK_CODE,skip_language_reset,begin=lang,end=lang+1)
     trace=StoreTrace(u,((0x2009c000,0x2009c100),))
     states=[]
     for pos,digit in enumerate((2,3,5,6,7,8)):

@@ -13,6 +13,7 @@
 #include "inc/types.h"
 #include "inc/reg.h"
 #include "inc/globals.h"
+#include "inc/firmware_language.h"
 #include <stdbool.h>
 
 extern void Delay(int loops);   /* 01_startup.c（0x7A8 延时×50） */
@@ -227,6 +228,28 @@ static const unsigned char ext_char8_x[0x10] = {
     /* 'X' 下页（行8中心相交，行9-13发散） */ 0x20,0x18,0x06,0x01,0x06,0x18,0x20,0x00,
 };
 
+/* 英文界面补充字形：原厂紧凑 ASCII 字库缺少 / G J K L Q Y；O 复用数字 0，
+ * X 使用上面的专用点阵。点阵格式与原字库一致（8 列 × 2 页，每字 0x10 字节）。 */
+static const unsigned char ext_char8_map[] = "/GJKLQY";
+static const unsigned char ext_char8_font[][0x10] = {
+  {0x00,0x00,0x00,0x80,0x60,0x10,0x08,0x00,0x00,0x0c,0x03,0x00,0x00,0x00,0x00,0x00}, /* / */
+  {0xf0,0x18,0x08,0x08,0x18,0x10,0x00,0x00,0x1f,0x30,0x20,0x21,0x31,0x1f,0x00,0x00}, /* G */
+  {0x00,0x08,0x08,0xf8,0x08,0x08,0x00,0x00,0x18,0x20,0x20,0x1f,0x00,0x00,0x00,0x00}, /* J */
+  {0xf8,0xc0,0x20,0x30,0x18,0x08,0x00,0x00,0x3f,0x20,0x01,0x02,0x2c,0x30,0x20,0x00}, /* K */
+  {0xf8,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x3f,0x20,0x20,0x20,0x20,0x30,0x00,0x00}, /* L */
+  {0xf0,0x18,0x08,0x08,0x18,0xf0,0x00,0x00,0x1f,0x30,0x20,0x24,0x18,0x3f,0x20,0x00}, /* Q */
+  {0x08,0x18,0x60,0x80,0x68,0x18,0x08,0x00,0x00,0x00,0x20,0x3f,0x20,0x00,0x00,0x00}, /* Y */
+};
+
+/* 语言选择页新增汉字：语 言 择 文；选 已在 menu_gbk_glyphs 内。 */
+static const uint16_t language_gbk_codes[] = {0xd3ef,0xd1d4,0xd4f1,0xcec4};
+static const uint8_t language_gbk_glyphs[][0x20] = {
+  {0x42,0xcc,0x00,0x00,0x82,0x92,0x92,0xf2,0x9e,0x92,0x92,0xf2,0x82,0x80,0x00,0x00,0x00,0x7f,0x20,0x10,0x00,0xfc,0x44,0x44,0x44,0x44,0x44,0xfc,0x00,0x00,0x00,0x00}, /* 语 */
+  {0x04,0x24,0x24,0x24,0x24,0x25,0x26,0x24,0x24,0x24,0x24,0x24,0x04,0x04,0x00,0x00,0x00,0xf9,0x49,0x49,0x49,0x49,0x49,0x49,0x49,0x49,0x49,0xf9,0x00,0x00,0x00,0x00}, /* 言 */
+  {0x10,0xff,0x10,0x00,0x82,0x86,0x4a,0x52,0xa2,0x52,0x4a,0x86,0x80,0x80,0x00,0x00,0x82,0x7f,0x01,0x00,0x10,0x12,0x12,0x12,0xff,0x12,0x12,0x12,0x10,0x00,0x00,0x00}, /* 择 */
+  {0x08,0x08,0x38,0xc8,0x08,0x09,0x0e,0x08,0x08,0xc8,0x38,0x08,0x08,0x08,0x00,0x00,0x80,0x40,0x40,0x20,0x11,0x0a,0x04,0x0a,0x11,0x20,0x40,0x40,0x80,0x80,0x00,0x00}, /* 文 */
+};
+
 /* α 等比例采样 Times New Roman 原字形（30×31），上下占满16行。
  * α 占两列，下标 min/max 各占两列：总宽仍为4列，值列/单位列不移动。
  * 所有扩展点阵与原 X/O 扩展集中在本字符资源区。 */
@@ -273,6 +296,13 @@ void disp_render_char8(uint ch,char row,uint col,undefined4 invert)
     gbase = (uint32_t)menu_ascii_glyphs;
   }
   else {
+    for (tbl_idx = 0; tbl_idx < sizeof(ext_char8_map) - 1U; ++tbl_idx) {
+      if (ext_char8_map[tbl_idx] == ch) {
+        gbase = (uint32_t)ext_char8_font;
+        goto glyph8_found;
+      }
+    }
+    tbl_idx = 0;
     while( true ) {
       if (0x23 < tbl_idx) {
         return;
@@ -282,6 +312,7 @@ void disp_render_char8(uint ch,char row,uint col,undefined4 invert)
     }
     gbase = DAT_00000f70;
   }
+glyph8_found:
   if ((int)col < 8) {
     *(volatile uint *)(DAT_00000b64 + 0x3c) = *(volatile uint *)(DAT_00000b64 + 0x3c) | 0x4000000;
     *(volatile uint *)(fio + 0x38) = *(volatile uint *)(fio + 0x38) | 0x2000000;
@@ -306,10 +337,49 @@ void disp_render_char8(uint ch,char row,uint col,undefined4 invert)
   return;
 }
 
+/* Odd half-width columns can straddle the two 64-pixel LCD controllers. */
+static void disp_render_char16_odd(uint32_t gbase,uint32_t tbl_idx,
+                                   char row,int col,undefined4 invert)
+{
+  int fio;
+  uint32_t page;
+  uint32_t bit_i;
+  uint32_t pixel_col;
+  uint32_t chip;
+  uint32_t active_chip;
+
+  fio = DAT_00000f78;
+  for (page = 0; page < 2; ++page) {
+    active_chip = 2;
+    for (bit_i = 0; bit_i < 0x10; ++bit_i) {
+      pixel_col = ((uint32_t)col * 8U) + bit_i;
+      chip = (pixel_col < 0x40U) ? 0U : 1U;
+      if (chip != active_chip) {
+        if (chip == 0U) {
+          *(volatile uint *)(DAT_00000b64 + 0x3c) = *(volatile uint *)(DAT_00000b64 + 0x3c) | 0x4000000;
+          *(volatile uint *)(fio + 0x38) = *(volatile uint *)(fio + 0x38) | 0x2000000;
+        }
+        else {
+          *(volatile uint *)(DAT_00000b64 + 0x38) = *(volatile uint *)(DAT_00000b64 + 0x38) | 0x4000000;
+          *(volatile uint *)(fio + 0x3c) = *(volatile uint *)(fio + 0x3c) | 0x2000000;
+        }
+        Delay(10);
+        disp_cmd(0xc0);
+        disp_cmd(row * 2 + -0x48 + page);
+        active_chip = chip;
+      }
+      disp_cmd((pixel_col & 0x3fU) + 0x40U);
+      disp_data(*(volatile undefined1 *)(gbase + tbl_idx * 0x20U +
+                                        page * 0x10U + bit_i), invert);
+    }
+  }
+}
+
 /* 0x00000C3A —— 渲染 16×16 汉字（GB 双字节）
  *   查表 0x10000FC4（0x8F 个汉字，每字 2 字节码）→ 字形 0x10000FCC（每字 0x20 字节）
  *   行占 2 页（上半字 + 下半字） */
-void disp_render_char16(uint gb_hi,uint gb_lo,char row,int col,undefined4 invert)
+static void disp_render_char16_at(uint gb_hi,uint gb_lo,char row,int col,
+                                  undefined4 invert,bool exact_column)
 {
   int fio;
   uint col2;
@@ -330,13 +400,26 @@ void disp_render_char16(uint gb_hi,uint gb_lo,char row,int col,undefined4 invert
     tbl_idx = ext_index;
     gbase = (uint32_t)menu_gbk_glyphs;
   }
-  else while( true ) {
-    if (0x8e < tbl_idx) {
-      return;
+  else {
+    for (ext_index = 0; ext_index < sizeof(language_gbk_codes) / sizeof(language_gbk_codes[0]); ext_index++) {
+      if (language_gbk_codes[ext_index] == code) break;
     }
-    if ((*(volatile byte *)(DAT_00000f74 + tbl_idx * 2) == gb_hi) &&
-       (*(volatile byte *)(DAT_00000f74 + tbl_idx * 2 + 1) == gb_lo)) break;
-    tbl_idx = tbl_idx + 1 & 0xff;
+    if (ext_index < sizeof(language_gbk_codes) / sizeof(language_gbk_codes[0])) {
+      tbl_idx = ext_index;
+      gbase = (uint32_t)language_gbk_glyphs;
+    }
+    else while( true ) {
+      if (0x8e < tbl_idx) {
+        return;
+      }
+      if ((*(volatile byte *)(DAT_00000f74 + tbl_idx * 2) == gb_hi) &&
+         (*(volatile byte *)(DAT_00000f74 + tbl_idx * 2 + 1) == gb_lo)) break;
+      tbl_idx = tbl_idx + 1 & 0xff;
+    }
+  }
+  if (exact_column && (col & 1) != 0) {
+    disp_render_char16_odd(gbase, tbl_idx, row, col, invert);
+    return;
   }
   if (col2 < 4) {
     *(volatile uint *)(DAT_00000f78 + 0x3c) = *(volatile uint *)(DAT_00000f78 + 0x3c) | 0x4000000;
@@ -362,6 +445,11 @@ void disp_render_char16(uint gb_hi,uint gb_lo,char row,int col,undefined4 invert
   return;
 }
 
+void disp_render_char16(uint gb_hi,uint gb_lo,char row,int col,undefined4 invert)
+{
+  disp_render_char16_at(gb_hi, gb_lo, row, col, invert, false);
+}
+
 /* 0x00000D3C —— 字符串渲染：逐字符，<0xA1 走 8×8 半角，>=0xA1 走 16×16 全角（双字节）
  * W7a：反编译把 str_addr 直传**原固件 flash 字符串地址**（如 0x47dc），GCC 重链接后该
  *   地址是指令字节。此处经 strpool_map 把 flash 地址映射到内嵌 GBK blob 偏移；未命中
@@ -370,6 +458,8 @@ extern uint32_t strpool_map(uint32_t addr);
 void disp_string(int str_addr,undefined4 row,uint col,undefined4 invert)
 {
   uint i;
+  /* Only the new menu item needs odd-column GBK placement. */
+  bool exact_column = (uint32_t)str_addr == UI_TEXT_MENU_LANGUAGE;
   undefined4 invert_tmp;   /* Ghidra 死存储伪影：仅赋值未读，保留（invert 实参直接下发） */
 
   str_addr = (int)strpool_map((uint32_t)str_addr);
@@ -402,8 +492,9 @@ void disp_string(int str_addr,undefined4 row,uint col,undefined4 invert)
     }
     else {
       invert_tmp = invert;
-      disp_render_char16(*(volatile undefined1 *)(str_addr + i),*(volatile undefined1 *)(str_addr + i + 1),
-                         row,col,invert);
+      disp_render_char16_at(*(volatile undefined1 *)(str_addr + i),
+                            *(volatile undefined1 *)(str_addr + i + 1),
+                            row, col, invert, exact_column);
       col = col + 2;
       i = i + 1 & 0xff;
     }
@@ -467,6 +558,9 @@ void disp_number3(int val,undefined4 row,int col,undefined4 invert)
     disp_digit((val / 10) % 10 & 0xff,row,col + 1U & 0xff,invert);
   }
   disp_digit(val % 10 & 0xff,row,col + 2U & 0xff,invert);
+  if (col == 0xb && ui_language_get() == UI_LANGUAGE_ENGLISH) {
+    disp_render_char8(0x20,row,0xe,invert);
+  }
   return;
 }
 
@@ -595,6 +689,9 @@ void disp_signed_angle(int angle,undefined4 row,int col,undefined4 invert)
       disp_digit((mag / 10) % 10,row,col + 1U & 0xff,invert);
     }
     disp_digit(mag % 10,row,col + 2U & 0xff,invert);
+  }
+  if (col == 0xb && ui_language_get() == UI_LANGUAGE_ENGLISH) {
+    disp_render_char8(0x20,row,0xe,invert);
   }
   return;
 }

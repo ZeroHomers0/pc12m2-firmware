@@ -97,11 +97,12 @@ def _run(is_new, item, key, t3, want_sites):
         for addr in want_sites:
             uc.hook_add(UC_HOOK_CODE, site_hook, begin=addr, end=addr + 1)
 
-    # 跳过纯空转的 EEPROM 写周期延时（无副作用，只等时间）
+    # 跳过纯空转的 EEPROM 写周期延时（无副作用，只等时间）。
+    # 新 ELF 的地址由符号表解析，避免源码增删后硬编码地址失效。
+    delay_addr = V.SYMS["i2c_delay"] if is_new else EEPROM_DELAY_OLD
     uc.hook_add(UC_HOOK_CODE,
                 lambda m, a, s, u: m.reg_write(UC_ARM_REG_PC, m.reg_read(UC_ARM_REG_LR)),
-                begin=EEPROM_DELAY_NEW if is_new else EEPROM_DELAY_OLD,
-                end=(EEPROM_DELAY_NEW if is_new else EEPROM_DELAY_OLD) + 1)
+                begin=delay_addr, end=delay_addr + 1)
 
     entry = V.SYMS["state_machine"] if is_new else V.PAIRS["state_machine"][0]
     uc.reg_write(UC_ARM_REG_R0, key)

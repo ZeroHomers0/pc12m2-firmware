@@ -32,6 +32,7 @@
  * ========================================================================== */
 #include "inc/types.h"
 #include "inc/globals.h"
+#include "inc/firmware_language.h"
 
 /* ---- 依赖函数前向声明（签名与定义模块核实一致；形参名语义化，无行为影响） ---- */
 void lcd_ctrl_line(int on);                               /* 02_lcd_display.c 显示控制行开关 */
@@ -853,7 +854,7 @@ void state_machine(int key)
     }
 
     /* ================= case2 主菜单 (0x5e18-0x6840)，MENU==2 =================
-       9 选项（MENU2=0..8）。key==4 回主屏；key==2/3 光标导航 + 高亮；
+       10 选项（MENU2=0..9）。key==4 回主屏；key==2/3 光标导航 + 高亮；
        key==1 清 0x10001726 后按选项分发到各子屏。不调 0x3534（进入不保存）。 */
     if (*MENU == 2) {
         volatile uint8_t  *menu = (volatile uint8_t*)0x10001724;
@@ -863,10 +864,10 @@ void state_machine(int key)
         /* key==4 SET 返回主屏 @0x5e20 */
         if (key == 4) { *to = 0; *menu = 1; disp_splash_screen(); return; }
 
-        /* key==2(DOWN)/3(UP) 光标导航 @0x5e38，clamp 0..8（12p 有 9 项） */
+        /* key==2(DOWN)/3(UP) 光标导航 @0x5e38，clamp 0..9（12p 增加语言项后 10 项） */
         if (key == 2 || key == 3) {
             *to = 0;
-            if (key == 3) { (*m2)++; if (*m2 > 8) *m2 = 8; } /* UP */
+            if (key == 3) { (*m2)++; if (*m2 > 9) *m2 = 9; } /* UP */
             if (key == 2) { if (*m2 > 0) (*m2)--; }          /* DOWN */
             if (*m2 < 4) { /* 页1 选项0-3 */
                 disp_string(0x5fac, 0, 0, 0); disp_string(0x5fc0, 1, 0, 0);
@@ -876,10 +877,10 @@ void state_machine(int key)
                 disp_string(0x5ffc, 0, 0, 0); disp_string(0x6010, 1, 0, 0);
                 disp_string(0x6024, 2, 0, 0); disp_string(0x6038, 3, 0, 0);
             }
-            if (*m2 >= 8 && *m2 < 0xc) { /* 页3 仅选项8，行1-3擦除 */
+            if (*m2 >= 8 && *m2 < 0xc) { /* 页3 选项8-9，行2-3擦除 */
                 disp_string(0x604c, 0, 0, 0);
-                disp_string(0x56d8, 1, 0, 0); disp_string(0x56d8, 2, 0, 0);
-                disp_string(0x56d8, 3, 0, 0);
+                disp_string(UI_TEXT_MENU_LANGUAGE, 1, 0, 0);
+                disp_string(0x56d8, 2, 0, 0); disp_string(0x56d8, 3, 0, 0);
             }
             /* 高亮当前项 @0x6060 */
             if (*m2 == 0) disp_string(0x5fac, 0, 0, 1);
@@ -891,6 +892,7 @@ void state_machine(int key)
             if (*m2 == 6) disp_string(0x6024, 2, 0, 1);
             if (*m2 == 7) disp_string(0x6038, 3, 0, 1);
             if (*m2 == 8) disp_string(0x604c, 0, 0, 1);
+            if (*m2 == 9) disp_string(UI_TEXT_MENU_LANGUAGE, 1, 0, 1);
         }
 
         /* key==1 确认：TIMEOUT 清零、0x10001726(=MENU3 编辑态/锁标志)清零后分发 @0x6120 */
@@ -913,10 +915,14 @@ void state_machine(int key)
                 *menu = 4; *m2 = 0;
                 disp_string(0x64f8, 0, 0, 0); disp_string(0x650c, 1, 0, 0);
                 disp_string(0x6520, 2, 0, 0); disp_string(0x6534, 3, 0, 0);
-                disp_uint4(*(volatile uint32_t*)0x100016b8, 0, 0xb, 1);
-                disp_uint4(*(volatile uint8_t*)0x100016bc, 1, 0xb, 0);
-                disp_uint4(*(volatile uint32_t*)0x100016c0, 2, 0xb, 0);
-                disp_uint4(*(volatile uint8_t*)0x100016c4, 3, 0xb, 0);
+                if (ui_language_get() == UI_LANGUAGE_ENGLISH) {
+                    sm4_draw_page(0);
+                } else {
+                    disp_uint4(*(volatile uint32_t*)0x100016b8, 0, 0xb, 1);
+                    disp_uint4(*(volatile uint8_t*)0x100016bc, 1, 0xb, 0);
+                    disp_uint4(*(volatile uint32_t*)0x100016c0, 2, 0xb, 0);
+                    disp_uint4(*(volatile uint8_t*)0x100016c4, 3, 0xb, 0);
+                }
                 *TIMEOUT3 = 0xfa;
             }
             if (*m2 == 2) { /* 选项2 → case5 通讯设置 @0x6290 */
@@ -977,11 +983,41 @@ void state_machine(int key)
                 disp_signed_angle(*BAL_ANG, 2, 7, 1); /* BAL_ANG；0x116c */
                 disp_string(0x6aa4, 3, 0, 0);
             }
+            if (*m2 == 9) { /* 选项9 → 语言选择（新增） */
+                *menu = 0x0d; *m2 = ui_language_get(); disp_clear();
+                disp_string(UI_TEXT_LANGUAGE_TITLE, 0, 0, 0);
+                disp_string(UI_TEXT_LANGUAGE_ZH, 1, 0, *m2 == UI_LANGUAGE_CHINESE);
+                disp_string(UI_TEXT_LANGUAGE_EN, 2, 0, *m2 == UI_LANGUAGE_ENGLISH);
+            }
         }
 
         /* 超时尾 @0x6810：TIMEOUT 每帧累加，≥0x1388 回主屏 */
         (*to)++;
         if (*to >= 0x1388) { *to = 0; *menu = 1; disp_splash_screen(); }
+        return;
+    }
+
+    /* ================= 语言选择，MENU==0x0d ================= */
+    if (*MENU == 0x0d) {
+        volatile uint8_t  *m2 = (volatile uint8_t*)0x10001725;
+        volatile uint32_t *to = (volatile uint32_t*)0x10001744;
+
+        if (key == 2 || key == 3) {
+            *m2 = (*m2 == UI_LANGUAGE_CHINESE) ? UI_LANGUAGE_ENGLISH : UI_LANGUAGE_CHINESE;
+            *to = 0;
+            disp_string(UI_TEXT_LANGUAGE_ZH, 1, 0, *m2 == UI_LANGUAGE_CHINESE);
+            disp_string(UI_TEXT_LANGUAGE_EN, 2, 0, *m2 == UI_LANGUAGE_ENGLISH);
+        }
+        if (key == 1) ui_language_save(*m2);
+        if (key == 1 || key == 4) {
+            *MENU = 2; *m2 = 9; disp_clear();
+            disp_string(0x604c, 0, 0, 0);
+            disp_string(UI_TEXT_MENU_LANGUAGE, 1, 0, 1);
+            disp_string(0x56d8, 2, 0, 0);
+            disp_string(0x56d8, 3, 0, 0);
+            return;
+        }
+        if (++(*to) >= 0x1388) { *to = 0; *MENU = 1; disp_splash_screen(); }
         return;
     }
 
@@ -1407,6 +1443,7 @@ void state_machine(int key)
             disp_string(0x8a98, 1, 0, 0); sm6_delay_loop();
             disp_string(0x8ea8, 1, 0, 0); sm6_delay_loop();
             disp_string(0x8eb8, 1, 0, 0); sm6_delay_loop();
+            ui_language_save(UI_LANGUAGE_CHINESE);
             i2c_write_reg(0, 5);
             i2c_write_reg(0, 6);
             for (;;) { } /* 0x8b80 死等 */
@@ -1433,6 +1470,7 @@ void state_machine(int key)
             disp_string(0x8ee0, 1, 0, 0); sm6_delay_loop();
             disp_string(0x8ea8, 1, 0, 0); sm6_delay_loop();
             disp_string(0x8eb8, 1, 0, 0); sm6_delay_loop();
+            ui_language_save(UI_LANGUAGE_CHINESE);
             i2c_write_reg(0, 5);
             i2c_write_reg(0, 6);
             i2c_write_reg(0, 7);
@@ -1792,9 +1830,9 @@ void state_machine(int key)
             *timeout = 0;
             *MENU = 2; *MENU2 = 8;
             disp_clear();
-            disp_string(0xa070, 0, 0, 1);
-            disp_string(0xa080, 1, 0, 0); disp_string(0xa080, 2, 0, 0);
-            disp_string(0xa080, 3, 0, 0);
+            disp_string(0x604c, 0, 0, 1);
+            disp_string(UI_TEXT_MENU_LANGUAGE, 1, 0, 0);
+            disp_string(0x56d8, 2, 0, 0); disp_string(0x56d8, 3, 0, 0);
             if (*bal_ang != *bal_eep) { /* 写 EEPROM reg 0x1c */
                 *bal_eep = *bal_ang;
                 i2c_write_reg(*bal_eep, 0x1c);
@@ -1850,7 +1888,7 @@ void state_machine(int key)
         (*timeout3)++;
         if (*timeout3 > 0xfa) {
             *timeout3 = 0;
-            disp_string(0xa0b0, 0, 4, 0); /* 标题 */
+            disp_string(0xa0b0, 0, 4, 0); /* 中英文标题均占 8 列 */
             if (*FAULT == 0) {
                 disp_string(0xa0c0, 2, 0, 0); /* 正常 */
                 return; /* 0x9e0e 提前返回（不走超时尾） */

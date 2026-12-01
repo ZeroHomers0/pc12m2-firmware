@@ -1,4 +1,7 @@
 """运行统计进位、周期落盘门控、缺相信号消失/恢复：逐帧保留SRAM及介质。"""
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_state_lifecycle_contract import *
 
 def runtime(new,values):

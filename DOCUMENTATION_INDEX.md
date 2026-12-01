@@ -1,5 +1,7 @@
 # PC12M-2 文档索引
 
+> **2026-12-01 双语菜单固件**：[设计、中英对照与验证](docs/analysis/BILINGUAL_MENU_2026-12-01.md)。基本参数新增第 10 项语言选择，English 模式按 149 条地址映射替换显示串；语言存 EEPROM 0xff。构建 text 69580/data 6312/bss 2196、BIN 76452 B、SHA `081DDC6A…9AB167`；完整原 BIN A/B 与修复前全量回归 59/59 通过，未烧写/实机。维护说明见 [双语界面维护](docs/analysis/BILINGUAL_UI_MAINTENANCE.md)。
+
 > **2026-11-18 CI目录适配**：[首轮远端失败、修正与任意目录名A/B验证](docs/analysis/CI_CHECKOUT_PORTABILITY_2026-11-18.md)。本地完整门禁结果保留；修正两处目录名假设，等待对应提交远端复跑。
 
 > **2026-11-18 软件压力与CI门禁**：[范围、模型与结果](docs/analysis/SOFTWARE_STRESS_AND_CI_2026-11-18.md)。71例共享状态交错、35例EEPROM提交切点、6条长序列10980事件均通过；回归58/58，完整门禁7/7，实际加载镜像核对与负向控制通过。业务源码/BIN未变，未烧写；CI分支测试与main发布已分离，远端结果以对应Actions为准。

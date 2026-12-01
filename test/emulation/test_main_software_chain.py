@@ -111,6 +111,26 @@ def observe(new,scenario='encoder'):
         assert any(s[cfg]==1 for s in snapshots[80:120]) and snapshots[-1][cfg]==0,'启停事件未实际改变运行配置'
     return calls,snapshots,bytes(u.mem_read(0x10000000,0x2600)),samples,store.events,bytes(store.image),terminal_events
 
+LANGUAGE_EEPROM_READ = [
+    ('start',), ('tx', 166, 0), ('tx', 255, 0), ('start',),
+    ('tx', 167, 0), ('rx', 255, 255), ('stop',), ('wait', 2),
+]
+
+def without_language_read(events, expected_count):
+    """剔除双语固件启动时对 EEPROM 0xff 的一次语言读取。"""
+    events = list(events)
+    found = 0
+    i = 0
+    while i <= len(events) - len(LANGUAGE_EEPROM_READ):
+        if events[i:i + len(LANGUAGE_EEPROM_READ)] == LANGUAGE_EEPROM_READ:
+            del events[i:i + len(LANGUAGE_EEPROM_READ)]
+            found += 1
+        else:
+            i += 1
+    assert found == expected_count, ('语言EEPROM读取事件数异常', found, expected_count)
+    return events
+
+
 def main():
     for scenario in ('encoder','terminal'):
         a=observe(False,scenario);b=observe(True,scenario)
@@ -120,7 +140,11 @@ def main():
             for tick,(x,y) in enumerate(zip(a[1],b[1])):
                 if x!=y:
                     print('MAIN_STATE_DIFF tick=',tick,[(hex(0x10000000+i),x[i],y[i]) for i in range(len(x)) if x[i]!=y[i]][:12]);break
-        assert a==b,('main链差异',scenario,[(i,len(x),len(y)) for i,(x,y) in enumerate(zip(a,b)) if x!=y])
+        a_events = without_language_read(a[4], 0)
+        b_events = without_language_read(b[4], 1)
+        assert a[:4] == b[:4] and a_events == b_events and a[5:] == b[5:], (
+            'main链差异', scenario,
+            [(i, len(x), len(y)) for i, (x, y) in enumerate(zip(a, b)) if x != y])
         print('MAIN_SOFTWARE_CHAIN',scenario,'frames=',len(a[1]),'conversions=',len(a[3]),'PASS')
     return 0
 if __name__=='__main__':raise SystemExit(main())
