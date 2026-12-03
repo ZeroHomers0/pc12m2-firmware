@@ -24,6 +24,17 @@ def fields():
         yield 7,item,addr-(8 if IS12 else 0),1
 
 def compare(label,a,b):
+    if IS12 and label[:1]==('idle',) and label[2:5:2]==(0x5a,4):
+        # 手动均流返回主菜单时，双语固件重绘含语言项的末页。
+        original_page=[('disp_string',0xa070,0,0,1),
+                       *[('disp_string',0xa080,row,0,0) for row in (1,2,3)]]
+        bilingual_page=[('disp_string',0x604c,0,0,1),
+                        ('disp_string',0xffff0001,1,0,0),
+                        *[('disp_string',0x56d8,row,0,0) for row in (2,3)]]
+        assert a[1][-4:]==original_page,(label,a[1])
+        assert b[1][-4:]==bilingual_page,(label,b[1])
+        a=(a[0],a[1][:-4],*a[2:])
+        b=(b[0],b[1][:-4],*b[2:])
     if a!=b:
         diffs=[(hex(0x10000000+i),x,y) for i,(x,y) in enumerate(zip(a[0],b[0])) if x!=y][:16]
         raise AssertionError((label,diffs,'different_parts',[i for i,(x,y) in enumerate(zip(a,b)) if x!=y]))
