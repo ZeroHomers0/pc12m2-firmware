@@ -1,16 +1,17 @@
 /* 自动生成：tools/generation/generate_string_pool_12.py（PC12M-2 数据层）。勿手改。
  * GBK 字符串表 blob + 簇表 + strpool_map（key = **12p flash 字符串地址**）。
- * 12p 内容含真实差异：'标准模式'@0x071c、'型号:ST36C'@0x6acc（≠6p 标准流程/ST33C）。
+ * 12p 内容含真实差异：'标准模式'@0x071c、'型号:原厂十二相型号（略）'@0x6acc（≠6p 标准流程/原厂六相型号（略））。
  * P3 移植已用 _strpool_6to12_map.json 把 disp_string 实参替换为 12p 地址；
  * 逆向新增渲染函数的单位/状态串（0x7488/0x7490/0x8638/0xa070/0xa080/0xa0b0 等）
  * 由 12p 源码扫描并入簇表（2026-08-31 修复 A/B 显示全执行差异）。
  * 产品信息定制（2026-09-01 用户要求）：case9 版本屏 4 行文本覆写为定制内容
- * （型号/版本/厂商/电话），地址不变，strpool_map 前置查表；见 PRODUCT_INFO_OVERRIDES。 */
+ * （型号/版本/厂商/电话），地址不变，strpool_map 前置查表；见 STRING_OVERRIDES。 */
 #include <stdint.h>
+#include "inc/firmware_language.h"
 
 typedef struct { uint32_t base; uint32_t len; const uint8_t *blob; } strpool_cluster_t;
 
-static const uint8_t strpool_blob[2699 + 1] =
+static const uint8_t strpool_blob[2704 + 1] =
   "\x25\x00\x41\x04\x00\xb9\xca\xd5\xcf\xd7\xb4\xcc\xac\x00\x00\x00\x00\x43\x50\x55\x20\xb4\xed\xce\xf3\x00\x00\x00\x00\xd0\xa3\xd7"
   "\xbc\xc4\xa3\xca\xbd\x00\x00\x00\x00\xca\xe4\xb3\xf6\xb5\xe7\xd1\xb9\x35\x30\x25\x00\xb2\xce\xca\xfd\x3a\x20\x00\x00\x24\x16\x00"
   "\x10\xb9\xa4\xd7\xf7\xd7\xb4\xcc\xac\x3a\x20\xcd\xa3\xd6\xb9\x00\x56\x49\x08\x70\x08\x46\x00\xca\xe4\xc8\xeb\xd0\xc5\xba\xc5\x3a"
@@ -95,7 +96,7 @@ static const uint8_t strpool_blob[2699 + 1] =
   "\xbb\xa4\x20\x20\x20\x20\x00\x00\x00\x00\x20\x20\x20\x20\xb7\xb4\xc0\xa1\xb9\xca\xd5\xcf\x20\x20\x20\x20\x00\x00\x00\x00\x20\x20"
   "\x20\x20\xb5\xe7\xb3\xd8\xb7\xb4\xbd\xd3\x20\x20\x20\x20\x00\x00\x00\x00\x20\x20\x20\x20\xb9\xfd\xc8\xc8\xb1\xa3\xbb\xa4\x20\x20"
   "\x20\x20\x00\x00\x00\x00\x20\x20\x20\x20\xcd\xa8\xd1\xb6\xb4\xed\xce\xf3\x20\x20\x20\x20\x00\x00\x00\x00\x20\x20\x20\x20\xc6\xb5"
-  "\xc2\xca\xb4\xed\xce\xf3\x20\x20\x20\x20\x00";
+  "\xc2\xca\xb4\xed\xce\xf3\x20\x20\x20\x20\x00\xcd\xa3\xd6\xb9\x00";
 
 static const strpool_cluster_t strpool_clusters[] = {
   {361, 2, strpool_blob + 0},
@@ -119,32 +120,57 @@ static const strpool_cluster_t strpool_clusters[] = {
   {36520, 69, strpool_blob + 2156},
   {37704, 97, strpool_blob + 2225},
   {41072, 377, strpool_blob + 2322},
+  {43404, 5, strpool_blob + 2699},
 };
 
-/* 产品信息定制覆写（2026-09-01 用户要求）：case9 版本屏 4 行文本（GBK 字节）。
+/* 产品信息定制覆写（2026-09-01 用户要求）：产品信息及菜单文本（GBK 字节）。
  * 地址保持 12p flash 地址，strpool_map 前置查表返回定制串；
  * 原厂内容仍在原簇 blob 中保留（未使用）。 */
 static const uint8_t strpool_override_blob[] =
+  "\x31\x31\xa6\xc1\x6d\x61\x78\xcf\xde\xd6\xc6\x3a\x20\x20\x20\xb6\xc8\x00" /* 11αmax限制:   度 */
+  "\x20\xc4\xa3\xd1\xa1\x00" /*  模选 */
+  "\x20\xbd\xe2\xcf\xde\x00" /*  解限 */
+  "\x36\x2e\xcd\xac\xb2\xbd\xb2\xce\xca\xfd\xd0\xa3\xd7\xbc\x20\x20\x00" /* 6.同步参数校准   */
+  "\x39\x2e\xca\xd6\xb6\xaf\xbe\xf9\xc1\xf7\x20\x20\x20\x20\x20\x20\x00" /* 9.手动均流       */
+  "\xcd\xac\xb2\xbd\xd0\xa3\xd7\xbc\x00" /* 同步校准 */
   "\xd0\xcd\xba\xc5\x3a\x50\x43\x31\x32\x4d\x2d\x32\x00" /* 型号:PC12M-2 */
   "\xb0\xe6\xb1\xbe\x3a\x56\x32\x2e\x30\x00" /* 版本:V2.0 */
   "\xb3\xa7\xc9\xcc\x3a\x58\x49\x41\x4e\x50\x4f\x57\x45\x52\x00" /* 厂商:XIANPOWER */
-  "\xb5\xe7\xbb\xb0\x3a\x30\x32\x39\x38\x34\x32\x30\x35\x37\x35\x30\x00" /* 电话:02984205750 */;
+  "\xb5\xe7\xbb\xb0\x3a\x30\x32\x39\x38\x34\x32\x30\x35\x37\x35\x30\x00" /* 电话:02984205750 */
+  "\xb2\xce\xca\xfd\xc9\xe8\xd6\xc3\x00" /* 参数设置 */
+  "\x39\x2e\xa6\xc1\x6d\x69\x6e\xcf\xde\xd6\xc6\x3a\x20\x20\x20\xb6\xc8\x00" /* 9.αmin限制:   度 */
+  "\x31\x30\xd6\xf7\xb4\xd3\xd2\xc6\xcf\xe0\x3a\x20\x20\x20\xb6\xc8\x00" /* 10主从移相:   度 */
+  "\x31\x36\xa6\xc1\x6d\x61\x78\xcf\xde\xd6\xc6\x3a\x20\x20\x20\xb6\xc8\x00" /* 16αmax限制:   度 */
+  "\x20\xd4\xb6\xb3\xcc\x00" /*  远程 */
+  "\x20\xc3\xe6\xb0\xe5\x00" /*  面板 */
+  "\x20\xcb\xb2\xb6\xaf\x00" /*  瞬动 */
+  "\x20\xb1\xa3\xb3\xd6\x00" /*  保持 */
+  "\x39\x2e\xca\xd6\xb6\xaf\xbe\xf9\xc1\xf7\x20\x20\x20\x20\x00" /* 9.手动均流     */;
 
 typedef struct { uint32_t addr; uint32_t off; } strpool_override_t;
 static const strpool_override_t strpool_override[] = {
-  { 0x6acc, 0 }, { 0x6ad8, 13 }, { 0x6ae8, 23 }, { 0x6af8, 38 }};
+  { 0x56c4, 0 }, { 0x5b34, 18 }, { 0x5b3c, 24 }, { 0x6010, 30 }, { 0x604c, 47 }, { 0x6a80, 64 }, { 0x6acc, 73 }, { 0x6ad8, 86 }, { 0x6ae8, 96 }, { 0x6af8, 111 }, { 0x6b0c, 128 }, { 0x6b78, 137 }, { 0x6b8c, 155 }, { 0x6c04, 172 }, { 0x78ac, 190 }, { 0x78bc, 196 }, { 0x78c8, 202 }, { 0x78d0, 208 }, { 0xa070, 214 }};
 
 
 uint32_t strpool_map(uint32_t addr)
 {
   uint32_t i;
-  for (i = 0; i < sizeof(strpool_override) / sizeof(strpool_override[0]); i++) {
-    if (addr == strpool_override[i].addr)
-      return (uint32_t)(strpool_override_blob + strpool_override[i].off);
-  }
+  uint32_t mapped = addr;
+  static const uint8_t menu_language[] = "\x31\x30\x2e\xd3\xef\xd1\xd4\xd1\xa1\xd4\xf1     ";
+  static const uint8_t language_title[] = "\xd1\xa1\xd4\xf1\xd3\xef\xd1\xd4";
+  static const uint8_t language_zh[] = "\x31\x2e\xd6\xd0\xce\xc4";
+  static const uint8_t language_en[] = "2.ENGLISH";
+  if (addr == UI_TEXT_MENU_LANGUAGE) mapped = (uint32_t)menu_language;
+  else if (addr == UI_TEXT_LANGUAGE_TITLE) mapped = (uint32_t)language_title;
+  else if (addr == UI_TEXT_LANGUAGE_ZH) mapped = (uint32_t)language_zh;
+  else if (addr == UI_TEXT_LANGUAGE_EN) mapped = (uint32_t)language_en;
   for (i = 0; i < sizeof(strpool_clusters) / sizeof(strpool_clusters[0]); i++) {
     if (addr >= strpool_clusters[i].base && addr < strpool_clusters[i].base + strpool_clusters[i].len)
-      return (uint32_t)(strpool_clusters[i].blob + (addr - strpool_clusters[i].base));
+      mapped = (uint32_t)(strpool_clusters[i].blob + (addr - strpool_clusters[i].base));
   }
-  return addr;
+  for (i = 0; i < sizeof(strpool_override) / sizeof(strpool_override[0]); i++) {
+    if (addr == strpool_override[i].addr)
+      mapped = (uint32_t)(strpool_override_blob + strpool_override[i].off);
+  }
+  return ui_language_translate(addr, mapped);
 }

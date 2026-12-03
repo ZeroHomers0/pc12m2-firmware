@@ -130,12 +130,18 @@ def run(uc, entry, writes=None, max_insn=2_000_000):
     def stop_at_return(machine, address, size, user):
         if address == STOP:
             machine.emu_stop()
-    uc.hook_add(UC_HOOK_CODE, stop_at_return)
-    if writes is not None:
-        uc.hook_add(UC_HOOK_MEM_WRITE,
-                    lambda machine, access, address, size, value, user: writes.append((address, size, value)),
-                    begin=0x2009C000, end=0x2009CFFF)
-    uc.emu_start(entry | 1, 0, count=max_insn)
+    handles = [uc.hook_add(UC_HOOK_CODE, stop_at_return, begin=STOP, end=STOP)]
+    try:
+        if writes is not None:
+            handles.append(uc.hook_add(UC_HOOK_MEM_WRITE,
+                        lambda machine, access, address, size, value, user: writes.append((address, size, value)),
+                        begin=0x2009C000, end=0x2009CFFF))
+        uc.emu_start(entry | 1, 0, count=max_insn)
+        assert uc.reg_read(UC_ARM_REG_PC) == STOP, (
+            f"execution incomplete: entry=0x{entry:x}, pc=0x{uc.reg_read(UC_ARM_REG_PC):x}, budget={max_insn}")
+    finally:
+        for handle in reversed(handles):
+            uc.hook_del(handle)
 
 
 def snapshot(uc):
@@ -205,6 +211,7 @@ def verify_relay_direct():
                 uc.hook_add(UC_HOOK_MEM_WRITE, cb, begin=0x2009C000, end=0x2009CFFF)
                 uc.reg_write(UC_ARM_REG_R0, level)
                 uc.emu_start(entry | 1, STOP, count=500)
+                assert uc.reg_read(UC_ARM_REG_PC) == STOP, f"relay execution incomplete: {name}"
                 traces.append(trace)
             assert traces[0] == traces[1], "relay A/B mismatch %s(level=%d)" % (name, level)
     print("RELAY_DIRECT: PASS funcs=4 levels=2")
@@ -676,24 +683,40 @@ def _mask_fio1_p23(trace):
 
 
 def verify_display_full_exec():
-    """真实执行 disp_*（strpool_map + 字符渲染），比对 GPIO 写迹 + SRAM。"""
+    """真实执行disp_*；全位CODE GPIO写迹与SRAM严格比较，不使用历史位掩码。"""
     for menu, menu2, menu3, t3 in ((0x63, 5, 1, 0xfa), (0x63, 0xa, 1, 0x1f4),
                                    (0x04, 0, 1, 0x1f4), (0x04, 5, 1, 0xfa)):
         traces, states = [], []
         for is_new, entry in ((False, PAIRS["state_machine"][0]),
                               (True, SYMS["state_machine"])):
             uc = machine(is_new)
+            # 此矩阵比较原厂文字的完整渲染行为。共享选项已授权改名，
+            # NEW仅在本用例映射回原厂串；真实定制串/新增字形由verify_menu_text验证。
+            if is_new:
+                def original_option_text(m, address, size, user):
+                    addr = m.reg_read(UC_ARM_REG_R0)
+                    if addr in (0x5b34, 0x5b3c):
+                        end = ORIGINAL.index(b"\0", addr)
+                        m.mem_write(0x10006000, ORIGINAL[addr:end + 1])
+                        m.reg_write(UC_ARM_REG_R0, 0x10006000)
+                        m.reg_write(UC_ARM_REG_PC, m.reg_read(UC_ARM_REG_LR))
+                uc.hook_add(UC_HOOK_CODE, original_option_text,
+                            begin=SYMS["strpool_map"], end=SYMS["strpool_map"] + 1)
+
             uc.mem_write(0x10001724, bytes((menu, menu2, menu3)))
             uc.mem_write(0x10001758, struct.pack("<I", t3))
             _seed_display_items(uc)
-            trace = []
-            cb = lambda machine, access, address, size, value, user, t=trace: t.append((address, size, value))
-            uc.hook_add(UC_HOOK_MEM_WRITE, cb, begin=0x2009C000, end=0x2009CFFF)
+            # 全位CODE写迹，不安装会影响FIO执行的MEM_WRITE钩子，不mask P1.23。
+            import sys
+            sys.path.insert(0, str(ROOT / "test/support"))
+            from mmio_code_trace import StoreTrace
+            observer = StoreTrace(uc, ((0x2009C000, 0x2009C100),))
+            trace = observer.events
             run(uc, entry, max_insn=4_000_000)
             traces.append(trace)
             states.append(snapshot(uc))
         label = (hex(menu), menu2, menu3, hex(t3))
-        assert _mask_fio1_p23(traces[0]) == _mask_fio1_p23(traces[1]), \
+        assert traces[0] == traces[1], \
             "disp full-exec GPIO mismatch %r: %d vs %d" % (label, len(traces[0]), len(traces[1]))
         assert states[0] == states[1], "disp full-exec SRAM mismatch %r" % (label,)
     print("DISPLAY_FULL_EXEC: PASS cases=4")
@@ -808,12 +831,27 @@ def verify_xo_font():
 # ── main/参数系统杂项 ─────────────────────────────────────────────────────────
 def verify_misc():
     # uart3_tx_byte / uart3_rx_timeout_monitor / load_config / param_sync_live_to_eeprom：
-    # 无参函数，R0 与 SRAM 末态均有语义（IAR 返回值/副作用），A/B 逐值对比。
+    # 四个接口为void，比较实际副作用，不比较编译器留下的R0。
+    # UART发送需要THRE就绪；配置加载只跳过纯空转写周期等待，I2C读写本体仍执行。
     for name in ("uart3_tx_byte", "uart3_rx_timeout_monitor", "load_config",
                  "param_sync_live_to_eeprom"):
-        results = execute_pair(name, (), max_insn=500_000)
-        assert results[0][0] == results[1][0], "%s return mismatch" % name
-        assert results[0][1] == results[1][1], "%s RAM mismatch" % name
+        states, peripherals = [], []
+        for is_new, entry in ((False, PAIRS[name][0]), (True, SYMS[name])):
+            uc = machine(is_new)
+            if name == "uart3_tx_byte":
+                uc.mem_write(0x4009C014, struct.pack("<I", 0x20))
+            if name == "load_config":
+                delay = SYMS["i2c_delay"] if is_new else 0x1C32
+                def skip_wait(m, address, size, user):
+                    m.reg_write(UC_ARM_REG_PC, m.reg_read(UC_ARM_REG_LR))
+                uc.hook_add(UC_HOOK_CODE, skip_wait, begin=delay, end=delay + 1)
+            run(uc, entry, max_insn=4_000_000)
+            states.append(snapshot(uc))
+            peripherals.append(bytes(uc.mem_read(0x2009C000, 0x1000)) +
+                               bytes(uc.mem_read(0x4009C000, 0x1000)))
+        assert states[0] == states[1], "%s RAM mismatch" % name
+        assert peripherals[0] == peripherals[1], "%s peripheral mismatch" % name
+        print("MISC_COMPLETED: PASS %s" % name)
     # disp_screen_static / disp_screen_calib：void 渲染函数，R0 **非 ABI 语义**。
     # OLD R0=0x08 是 char8 内层字体循环 `adds r0,r4,#1` 的编译器寄存器残留（7+1=8）；
     # NEW R0 残留的是 disp_data 返回值——纯编译器代码生成差异，C 源码无法合理复刻。
@@ -824,13 +862,16 @@ def verify_misc():
         traces, states = [], []
         for is_new, entry in ((False, PAIRS[name][0]), (True, SYMS[name])):
             uc = machine(is_new)
-            trace = []
-            cb = lambda machine, access, address, size, value, user, t=trace: t.append((address, size, value))
-            uc.hook_add(UC_HOOK_MEM_WRITE, cb, begin=0x2009C000, end=0x2009CFFF)
+            # 全位CODE写迹，不安装会影响FIO执行的MEM_WRITE钩子，不mask P1.23。
+            import sys
+            sys.path.insert(0, str(ROOT / "test/support"))
+            from mmio_code_trace import StoreTrace
+            observer = StoreTrace(uc, ((0x2009C000, 0x2009C100),))
+            trace = observer.events
             run(uc, entry, max_insn=8_000_000)
             traces.append(trace)
             states.append(snapshot(uc))
-        assert _mask_fio1_p23(traces[0]) == _mask_fio1_p23(traces[1]), \
+        assert traces[0] == traces[1], \
             "%s GPIO trace mismatch: %d/%d" % (label, len(traces[0]), len(traces[1]))
         assert states[0] == states[1], "%s SRAM mismatch" % (label,)
         print("%s: PASS writes=%d" % (label, len(traces[0])))
