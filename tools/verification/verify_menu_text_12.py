@@ -17,7 +17,8 @@ def render(new, addr, invert=0):
     dat = V.SYMS["disp_data"] if new else 0x8a4
     delay = V.SYMS["Delay"] if new else 0x758
     ch8 = V.SYMS["disp_render_char8"] if new else 0xaf4
-    ch16 = V.SYMS["disp_render_char16"] if new else 0xbea
+    # disp_string 直接调用内部渲染入口，公开入口只负责兼容旧调用。
+    ch16 = V.SYMS["disp_render_char16_at"] if new else 0xbea
     def hook(m, pc, size, user):
         if pc in (cmd, dat, delay):
             if pc == dat: data.append(m.reg_read(UC_ARM_REG_R0) & 255)
