@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # =============================================================================
-# firmware/build.sh — 目标B 骨架构建（等价于 make，无需 make 在 PATH）
+# firmware/build.sh — 统一固件构建入口
 # 用法：bash build.sh
-# 产出：firmware.elf / firmware.hex / firmware.bin / firmware.map
+# 产出：build/firmware.elf / firmware.hex / firmware.bin / firmware.map
 # =============================================================================
 set -e
 cd "$(dirname "$0")"
 
-# 工具链自动定位：约定版本(14.2 rel1)优先 → 常见安装目录最新版本 → PATH
+# 工具链自动定位：约定版本优先 → 常见安装目录 → PATH
 TC=""
 TC_OLD="/c/Program Files (x86)/Arm GNU Toolchain arm-none-eabi/14.2 rel1/bin"
 if [ -d "$TC_OLD" ]; then
@@ -26,39 +26,44 @@ if [ -z "$TC" ] && command -v arm-none-eabi-gcc >/dev/null 2>&1; then
 fi
 if [ -z "$TC" ]; then
   echo "错误: 找不到 Arm GNU Toolchain（arm-none-eabi-gcc）。" >&2
-  echo "       请按 操作文档.md §1 手动安装 Arm GNU Toolchain。" >&2
+  echo "       请按 docs/DEVELOPMENT.md 安装 Arm GNU Toolchain 14.2.Rel1。" >&2
   exit 1
 fi
 CC="$TC/arm-none-eabi-gcc"
 OBJCOPY="$TC/arm-none-eabi-objcopy"
+SIZE="$TC/arm-none-eabi-size"
 
-CPU="-mcpu=cortex-m3 -mthumb -mfloat-abi=soft"
-CFLAGS="$CPU -Os -ffreestanding -fno-builtin -Wall -I. -Iinc"
-CFLAGS="$CFLAGS -Wno-unused-but-set-variable -Wno-unused-variable -Wno-pointer-sign"
-CFLAGS="$CFLAGS -Wno-parentheses"
-# -Wno-parentheses：反编译 Ghidra 风格 `a + b & 0xff`（& 优先级已低于 +，语义即
-#   (a+b)&0xff）遍布各模块，括号仅为样式建议，不隐含真实错误 → 全局抑制。
-
-rm -f *.o src/*.o firmware.elf firmware.hex firmware.bin firmware.map
-
-echo "== 编译 =="
-"$CC" $CFLAGS -c -o startup.o startup.s
-"$CC" $CFLAGS -c -o data_image.o data_image.s
-"$CC" $CFLAGS -c -o globals.o globals.c
-"$CC" $CFLAGS -c -o stub.o stub.c
-for f in src/*.c; do
-  echo "  $f"
-  "$CC" $CFLAGS -c -o "${f%.c}.o" "$f"
+read -r -a COMMON_FLAGS < compiler_flags.txt
+CPU_FLAGS=()
+for flag in "${COMMON_FLAGS[@]}"; do
+  case "$flag" in
+    -mcpu=*|-mthumb|-mfloat-abi=*) CPU_FLAGS+=("$flag") ;;
+  esac
 done
 
+BUILD_DIR=build
+rm -rf "$BUILD_DIR"
+mkdir -p "$BUILD_DIR/obj"
+
+echo "== 编译 =="
+"$CC" "${COMMON_FLAGS[@]}" -c -o "$BUILD_DIR/obj/startup.o" startup/startup_lpc1765.s
+"$CC" "${COMMON_FLAGS[@]}" -c -o "$BUILD_DIR/obj/data_image.o" startup/data_image.s
+while IFS= read -r source; do
+  obj="$BUILD_DIR/obj/${source%.c}.o"
+  mkdir -p "$(dirname "$obj")"
+  echo "  $source"
+  "$CC" "${COMMON_FLAGS[@]}" -c -o "$obj" "$source"
+done < <(find src generated -name '*.c' -print | sort)
+
 echo "== 链接 =="
-"$CC" $CPU -T lpc1765.ld -nostdlib -o firmware.elf *.o src/*.o \
-    -lgcc -Wl,--gc-sections -Wl,-Map,firmware.map
+"$CC" "${CPU_FLAGS[@]}" -T linker/lpc1765.ld -nostdlib -o "$BUILD_DIR/firmware.elf" \
+    $(find "$BUILD_DIR/obj" -name '*.o' -print | sort) \
+    -lgcc -Wl,--gc-sections -Wl,-Map,"$BUILD_DIR/firmware.map"
 
 echo "== 产物 =="
-"$OBJCOPY" -O ihex firmware.elf firmware.hex
-# --gap-fill 0xFF：CRP 占位引入的 0xCC..0x2FB 间隙（以及任何未用区）以 0xFF
-# 填充，与 Flash 擦除态一致，避免 J-Link 把无关的 0x00 写进该区域。
-"$OBJCOPY" --gap-fill 0xFF -O binary firmware.elf firmware.bin
-"$TC/arm-none-eabi-size" firmware.elf
-echo "OK: firmware.elf / firmware.hex / firmware.bin"
+"$OBJCOPY" -O ihex "$BUILD_DIR/firmware.elf" "$BUILD_DIR/firmware.hex"
+"$OBJCOPY" --gap-fill 0xFF -O binary \
+    --only-section=.isr_vector --only-section=.crp --only-section=.text --only-section=.fw_image \
+    "$BUILD_DIR/firmware.elf" "$BUILD_DIR/firmware.bin"
+"$SIZE" "$BUILD_DIR/firmware.elf"
+echo "OK: $BUILD_DIR/firmware.elf / firmware.hex / firmware.bin / firmware.map"

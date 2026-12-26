@@ -1,11 +1,9 @@
 # 文档目录
 
-本目录只维护 PC12M-2 十二相项目文档。
+| 文档 | 内容 |
+|---|---|
+| [DEVELOPMENT.md](DEVELOPMENT.md) | 工具链安装、构建、测试、烧写与发布流程 |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 固件分层、模块职责、内存布局与数据表 |
+| [CODING_STANDARD.md](CODING_STANDARD.md) | 目录/命名/注释/格式/测试规范 |
 
-- `project/`：当前状态、应用边界和数据布局。
-- `analysis/`：十二相逆向结论、P5 A/B 验证进度，以及测试覆盖/认证放行记录
-  （`P5_VERIFICATION_PROGRESS.md`）。
-- `w8/`：十二相实机验证流程与记录。
-- `assets/`：十二相文档引用的图片。
-
-入口顺序：根目录 `AGENTS.md` → `DOCUMENTATION_INDEX.md` → `project/PROJECT_STATUS.md`。
+硬件原理图、BOM、引脚与显示模块手册见 `../hardware/README.md`。

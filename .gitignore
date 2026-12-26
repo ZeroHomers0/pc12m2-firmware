@@ -1,42 +1,22 @@
-# 固件备份与日志（backup/ 目录不入库；根目录 pc12m2_orig.bin 副本已按 2026-08-31 用户决定入库）
-backup/*.bin
-backup/*.hex
-backup/*.log
-backup/read_full_9600.cmd
-backup/crp_check.hex
-
-# 构建产物（firmware/build.sh 生成，可重建）
+# 构建产物
+firmware/build/
 firmware/*.o
-firmware/src/*.o
+firmware/src/**/*.o
 firmware/*.elf
-firmware/*.hex
 firmware/*.bin
+firmware/*.hex
 firmware/*.map
 
-# 可重建的提取镜像（由固件 + 生成脚本重建；要留档请注释）
-docs/_data_image.bin
-firmware/data_image.bin
-
-# Ghidra 临时分析工程（勿入库，可随时重开）
-tools/_ghidra_proj/
-
-# 烧写工具下载产物（tools/flash/flash_release.sh 生成，可重建）
+# 发布与本地烧写备份/日志
 release/
+backup/
+*.log
 
 # Python
 __pycache__/
 *.pyc
 
-# 测试运行日志（test_extra_coverage_12.py 每次运行产物，勿入库）
-test/emulation/*.log
-
-# 系统
-Thumbs.db
-.DS_Store
-
-# 本地差分探针/临时脚本（不进库）
-/tmp/
-
-
-# 忽略整个本地备份目录（含烧写前备份及脚本）
-/backup/
+# 编辑器与本地临时文件
+.vscode/
+tmp/
+*.tmp

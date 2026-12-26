@@ -1,29 +1,22 @@
-# PC12M-2 离线测试
+# 固件自动化测试
 
-```powershell
+## 运行
+
+```bash
 python test/run_tests.py
-python test/run_tests.py crc16
 ```
 
-当前保留三项十二相静态检查：CRC 表与语义、Modbus 映射、参数同步结构。
+测试默认在 1 秒内完成，只依赖 Python 3.12+ 与 `unicorn==2.1.4`，不依赖外部固件镜像。
 
-更完整的十二相执行级矩阵统一由
-`tools/verification/verify_firmware_equivalence_12.py` 提供，不再保留六相地址的旧仿真测试副本。
-CRC 静态检查需要 `backup/pc12m2_orig.bin`。
+## 测试模块
 
-## 额外覆盖测试（任务 #4，2026-08-31 新增）
-
-`test/emulation/test_extra_coverage_12.py`：参考 6p `test/emulation` 补 9 个未覆盖测试组，
-全部 A/B 差分（OLD `backup/pc12m2_orig.bin` vs NEW `firmware/firmware.elf`）：
-adc_wait_done / adc_scan_channels / input_scan_state / uart_rx_sequence / modbus_dispatch /
-eeprom_sync_matrix / interrupt_sequence / control_multitick / case3_edit，**113/113 PASS**。
-
-```powershell
-# 改源码后先重建固件，再跑
-cd firmware; bash build.sh; cd ..
-python test/emulation/test_extra_coverage_12.py
-```
-
-依赖 `tools/verification/verify_firmware_equivalence_12.py` 的 machine/run/snapshot/SYMS。
-差分曾暴露并修复 2 个真实移植 bug（adc 增益对调、modbus 0x10 异常路径漏写），
-详见 6p 侧 `PC6M-10/docs/analysis/PC12M2_TEST_COVERAGE_REVIEW.md`。
+| 文件 | 覆盖内容 |
+|---|---|
+| `test_build_artifacts.py` | 构建产物存在性、向量表/栈顶/CRP 配置与关键符号 |
+| `test_crc16.py` | CRC16 查表数据与固件 CRC16 函数计算 |
+| `test_firmware_behavior.py` | GPIO 输出、输入联锁、显示字符串解析、语言切换、PID 节流/钳位 |
+| `test_memory_map.py` | 固定内存映射定义与 57 项 EEPROM 参数表宽度/地址一致性 |
+| `test_modbus_tables.py` | Modbus 读写保持寄存器分派表范围与内存映射一致性 |
+| `test_display_resources.py` | 中英文显示字符串资源、长度、翻译覆盖与产品信息定制 |
+| `test_source_contract.py` | 源码目录结构、格式与术语约束、硬件参考资料存在性 |
+| `support/firmware_runner.py` | 公共 ELF 加载、符号解析与函数调用辅助 |

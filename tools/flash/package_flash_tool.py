@@ -36,7 +36,7 @@ ROOT = Path(__file__).resolve().parents[2]          # 仓库根
 JLINK_DIR = ROOT / "tools" / "jlink"
 FLASH_DIR = ROOT / "tools" / "flash"
 README = FLASH_DIR / "README.md"
-FIRMWARE_BIN = ROOT / "firmware" / "firmware.bin"
+FIRMWARE_BIN = ROOT / "firmware" / "build" / "firmware.bin"
 DEFAULT_NAME = "flash-tool"
 
 

@@ -15,7 +15,7 @@
 #       打包版 tools\jlink\JLink.exe，无需安装。首次插 J-Link 未被识别时，先跑
 #       tools\jlink\USBDriver\InstDrivers.exe。
 #
-# 烧写序列与 操作文档.md §3.4 一致：connect → 备份 → CRP 检查 → erase →
+# 烧写序列与 docs/DEVELOPMENT.md 一致：connect → 备份 → CRP 检查 → erase →
 # loadbin → verifybin → 复位运行。铁律：erase 前自动 savebin 备份当前 Flash。
 # =============================================================================
 [CmdletBinding()]
@@ -174,7 +174,7 @@ try {
   Invoke-JLinkPhase $PreflightScript $PreflightLog
 
   if (-not (Test-Path $StagedPre) -or (Get-Item $StagedPre).Length -ne $FLASH_SIZE) {
-    throw "备份未生成或尺寸不是 $FLASH_SIZE B；为保护原固件，禁止擦除"
+    throw "备份未生成或尺寸不是 $FLASH_SIZE B；为保护板上固件，禁止擦除"
   }
   Copy-Item -LiteralPath $StagedPre -Destination $Pre -Force
   if (-not (Test-Path $Pre) -or (Get-Item $Pre).Length -ne $FLASH_SIZE) {
@@ -201,7 +201,7 @@ try {
     "verifybin `"$BinWin`", 0x0",
     "mem32 0x00000000, 8",
     "mem32 0x000002FC, 1",
-    "mem32 0x00006B78, 16",
+    "mem32 0x00006ACC, 16",
     "SetRESET",
     "sleep 200",
     "ClrRESET",

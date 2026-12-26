@@ -1,20 +1,59 @@
-# PC12M-2 十二相可编译固件
+# PC12M-2 固件工程
 
-本目录是十二相 LPC1765 GCC 重建工程，不是六相源码镜像。
+本目录为 PC12M-2（十二相）LPC1765 裸机固件源码。工程按标准嵌入式 C 分层组织，包含
+应用、协议、驱动、板级支持与外设寄存器定义。
+
+## 目录结构
+
+```text
+firmware/
+├── build.sh / build.ps1 / Makefile   构建入口（产物写入 build/）
+├── compiler_flags.txt                共用编译选项
+├── linker/lpc1765.ld                 Flash/SRAM/CRP 链接布局
+├── startup/                          启动向量、Reset_Handler、SRAM 初始化镜像
+├── assets/sram_init_image.bin        SRAM0 初始化数据镜像
+├── include/
+│   ├── bsp/                          LPC1765 寄存器、GPIO、板级引脚定义
+│   ├── common/                       公共类型与领域常量
+│   ├── memory/                       固定 SRAM 状态地址映射
+│   ├── system/                       时钟、看门狗、系统节拍、延时
+│   ├── drivers/                      LCD、I2C、ADC、UART3、TIMER/EINT
+│   ├── protocol/                     CRC16、Modbus RTU
+│   └── app/                          输入、菜单、参数、输出级、闭环、认证、语言
+├── src/                              对应模块实现
+├── generated/                        字符串池与 CRC 查表数据
+└── build/                            构建产物（不入库）
+```
+
+## 构建
+
+需要 Arm GNU Toolchain 14.2.Rel1（`arm-none-eabi-gcc`）。
 
 ```bash
+cd firmware
 bash build.sh
 ```
 
-工程包含启动与链接、十二相 SRAM 初始镜像、globals、字符串池和 13 个功能模块。
-关键十二相布局：Flash 256 KiB，CRP 固定在 `0x2FC`（`lpc1765.ld` `.crp` 段 + startup.s
-`_crp_word=0xFFFFFFFF` + build.sh `--gap-fill 0xFF`），SRAM data 结束于 `0x10002110`，
-初始 SP 为 `0x100029A0`。
+PowerShell：
 
-当前状态：P5 完整 A/B 已全部 PASS，认证已永久放行（`01_startup.c` `main()` 强制
-`*lock=0`，`auth_pass_flag@0x100020C0` **0=通过**），产品信息定制 + 厂商 X/O 字形修复 +
-电话行宽修正已完成；修复记录见 `../docs/analysis/P5_VERIFICATION_PROGRESS.md`。
-当前基线：`text 63964 / data 6312 / bss 2192`，`firmware.bin` SHA-256
-`449A13DB053C5A81632E9C66C6B467723BC995BE56E7BEC79425804BF38663E2`。
-**自编译固件已烧写入板并经用户实机测试通过**（2026-09-02；W8 分级实测流程已废弃）。
-重新烧写/发布新基线前，仍须完成 A/B 验证并核对 SHA-256。
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File firmware/build.ps1
+```
+
+产物：`firmware/build/firmware.elf`、`firmware.hex`、`firmware.bin`、`firmware.map`。
+编译要求零警告。
+
+## 测试
+
+在仓库根目录运行：
+
+```bash
+python test/run_tests.py
+```
+
+## 说明
+
+- 编码规范见 `../docs/CODING_STANDARD.md`，架构说明见 `../docs/ARCHITECTURE.md`。
+- 启动与链接细节见 `startup/`、`linker/` 内注释。
+- 生成数据文件的格式与含义见 `generated/` 对应文件头部说明。
+- 初始栈顶 `_estack=0x100029A0`，SRAM 初始化镜像大小 `0x2110` 字节。

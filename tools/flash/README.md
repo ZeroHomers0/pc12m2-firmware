@@ -53,7 +53,7 @@ connect → VTref/CRP 检查 → savebin 完整备份 → 安全门 → erase �
 
 成功标志：`verifybin` 输出 `Verify successful`（板上内容与固件完全一致）。备份保存在
 `backup/`，预检和烧写日志保存在 `release/`，文件名均含时间戳。
-烧写日志还会记录中断向量表、CRP 字和 `0x6B78` 起的产品版本信息区原始数据。
+烧写日志还会记录中断向量表、CRP 字和 `0x6ACC` 起的产品版本信息区数据。
 
 ## 硬件前置（重要）
 
@@ -71,5 +71,5 @@ connect → VTref/CRP 检查 → savebin 完整备份 → 安全门 → erase �
 | 现象 | 处置 |
 |---|---|
 | `connect` 找不到 SW-DP | 先查四根主信号线（SWDIO/SWCLK/VTref/GND）接触，重新插紧 |
-| 固件复用 SWD 脚连不上 | 需 connect-under-reset（见仓库 `操作文档.md` §3.2） |
+| 固件复用 SWD 脚连不上 | 需 connect-under-reset（见仓库 `docs/DEVELOPMENT.md`） |
 | 校验失败 / 烧写报错 | 查接线、供电、驱动 |
