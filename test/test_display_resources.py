@@ -86,10 +86,39 @@ def main():
         text_value = bytes(uc.mem_read(pointer, 64)).split(b"\0")[0].decode("gbk")
         assert text_value == expected_text, (hex(addr), text_value, expected_text)
 
+    # 语言菜单项与页面标题统一为“显示语言设置”。
+    for addr, expected_text in {
+        0xFFFF0001: "10.显示语言设置 ",
+        0xFFFF0002: "显示语言设置",
+        0xFFFF0003: "1.中文",
+        0xFFFF0004: "2.ENGLISH",
+    }.items():
+        pointer = fw.call(uc, "ui_string_resolve", (addr,))
+        text_value = bytes(uc.mem_read(pointer, 64)).split(b"\0")[0].decode("gbk")
+        assert text_value == expected_text, (hex(addr), text_value, expected_text)
+
+    # 英文界面保持原有菜单与标题文案。
+    fw.call(uc, "ui_language_save", (1,))
+    for addr, expected_text in {
+        0xFFFF0001: "10.LANGUAGE     ",
+        0xFFFF0002: "SELECT LANGUAGE",
+    }.items():
+        pointer = fw.call(uc, "ui_string_resolve", (addr,))
+        text_value = bytes(uc.mem_read(pointer, 64)).split(b"\0")[0].decode("ascii")
+        assert text_value == expected_text, (hex(addr), text_value, expected_text)
+
     lcd = (fw.FIRMWARE_DIR / "src" / "drivers" / "lcd_resources.c").read_text(encoding="utf-8")
     assert 'ext_char8_map[] = "/GJKLQY"' in lcd
-    for code in ("0xd3ef", "0xd1d4", "0xd4f1", "0xcec4"):
-        assert code in lcd, f"缺少语言页字形: {code}"
+    for code in ("0xcfd4", "0xcabe", "0xd3ef", "0xd1d4", "0xd4f1", "0xcec4"):
+        assert code in lcd, f"缺少语言设置页字形: {code}"
+    # “设”“置”位于内置 GBK 字形映射表中。
+    image = (fw.FIRMWARE_DIR / "assets" / "sram_init_image.bin").read_bytes()
+    map_offset = 0x11E8
+    builtin_codes = {
+        (image[map_offset + i * 2] << 8) | image[map_offset + i * 2 + 1]
+        for i in range(0x8F)
+    }
+    assert {0xC9E8, 0xD6C3} <= builtin_codes, "内置字库缺少“设”或“置”"
     print(f"display resources ok: ui_str={len(entries)} english={len(english)}")
     return 0
 

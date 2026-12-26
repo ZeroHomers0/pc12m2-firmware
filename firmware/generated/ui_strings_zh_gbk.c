@@ -152,8 +152,8 @@ uint32_t ui_string_resolve(uint32_t addr)
 {
   uint32_t i;
   uint32_t mapped = addr;
-  static const uint8_t menu_language[] = "\x31\x30\x2e\xd3\xef\xd1\xd4\xd1\xa1\xd4\xf1     ";
-  static const uint8_t language_title[] = "\xd1\xa1\xd4\xf1\xd3\xef\xd1\xd4";
+  static const uint8_t menu_language[] = "\x31\x30\x2e\xcf\xd4\xca\xbe\xd3\xef\xd1\xd4\xc9\xe8\xd6\xc3\x20";
+  static const uint8_t language_title[] = "\xcf\xd4\xca\xbe\xd3\xef\xd1\xd4\xc9\xe8\xd6\xc3";
   static const uint8_t language_zh[] = "\x31\x2e\xd6\xd0\xce\xc4";
   static const uint8_t language_en[] = "2.ENGLISH";
   if (addr == UI_TEXT_MENU_LANGUAGE) mapped = (uint32_t)menu_language;
