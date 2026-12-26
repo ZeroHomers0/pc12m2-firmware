@@ -1,6 +1,7 @@
 /* 参数系统：EEPROM 双银行加载、默认值回写与活动参数同步。 */
 
 #include "common/types.h"
+#include "common/constants.h"
 #include "memory/firmware_memory_map.h"
 #include "drivers/i2c.h"
 #include "app/parameters.h"
@@ -14,238 +15,238 @@ void parameters_load_config(void) {
 
   rd_lo = 0;
   rd_hi = 0;
-  i2c_read_reg(&rd_lo, 5);
-  i2c_read_reg(&rd_hi, 6);
-  if (((char)rd_lo == 'U') || ((char)rd_hi == 'U')) {
+  i2c_read_reg(&rd_lo, EEPROM_REG_BANK_A_MAGIC_FIRST);
+  i2c_read_reg(&rd_hi, EEPROM_REG_BANK_A_MAGIC_SECOND);
+  if (((char)rd_lo == EEPROM_MAGIC_BANK_A) || ((char)rd_hi == EEPROM_MAGIC_BANK_A)) {
 
-    i2c_read_reg(&rd_lo, 0xa);
+    i2c_read_reg(&rd_lo, EEPROM_REG_CONTROL_MODE);
     eeprom_shadow_control_mode = rd_lo;
-    i2c_read_reg(&rd_lo, 0xb);
-    i2c_read_reg(&rd_hi, 0xc);
+    i2c_read_reg(&rd_lo, EEPROM_REG_TRANSFORMER_RATIO);
+    i2c_read_reg(&rd_hi, EEPROM_REG_TRANSFORMER_RATIO + 1);
     eeprom_shadow_transformer_ratio = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0xd);
-    i2c_read_reg(&rd_hi, 0xe);
+    i2c_read_reg(&rd_lo, EEPROM_REG_CURRENT_LIMIT);
+    i2c_read_reg(&rd_hi, EEPROM_REG_CURRENT_LIMIT + 1);
     eeprom_shadow_current_limit = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0xf);
+    i2c_read_reg(&rd_lo, EEPROM_REG_SOFT_START_TIME);
     eeprom_shadow_soft_start_time = rd_lo;
-    i2c_read_reg(&rd_lo, 0x10);
-    i2c_read_reg(&rd_hi, 0x11);
+    i2c_read_reg(&rd_lo, EEPROM_REG_VOLTAGE_LIMIT);
+    i2c_read_reg(&rd_hi, EEPROM_REG_VOLTAGE_LIMIT + 1);
     eeprom_shadow_voltage_limit = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0x12);
+    i2c_read_reg(&rd_lo, EEPROM_REG_SOFT_STOP_TIME);
     eeprom_shadow_soft_stop_time = rd_lo;
-    i2c_read_reg(&rd_lo, 0x13);
-    i2c_read_reg(&rd_hi, 0x14);
+    i2c_read_reg(&rd_lo, EEPROM_REG_PHASE_LIMIT);
+    i2c_read_reg(&rd_hi, EEPROM_REG_PHASE_LIMIT + 1);
     eeprom_shadow_phase_limit = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0x15);
+    i2c_read_reg(&rd_lo, EEPROM_REG_MASTER_SLAVE_OFFSET);
     eeprom_shadow_master_slave_offset = rd_lo;
-    i2c_read_reg(&rd_lo, 0x16);
-    i2c_read_reg(&rd_hi, 0x17);
+    i2c_read_reg(&rd_lo, EEPROM_REG_CURRENT_RANGE);
+    i2c_read_reg(&rd_hi, EEPROM_REG_CURRENT_RANGE + 1);
     eeprom_shadow_current_range = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0x18);
-    i2c_read_reg(&rd_hi, 0x19);
+    i2c_read_reg(&rd_lo, EEPROM_REG_VOLTAGE_RANGE);
+    i2c_read_reg(&rd_hi, EEPROM_REG_VOLTAGE_RANGE + 1);
     eeprom_shadow_voltage_range = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0x1a);
+    i2c_read_reg(&rd_lo, EEPROM_REG_CONTROL_METHOD);
     eeprom_shadow_control_method = rd_lo;
-    i2c_read_reg(&rd_lo, 0x1b);
+    i2c_read_reg(&rd_lo, EEPROM_REG_START_MODE);
     eeprom_shadow_start_mode = rd_lo;
-    i2c_read_reg(&rd_lo, 0x1c);
+    i2c_read_reg(&rd_lo, EEPROM_REG_PHASE_CALIB);
     eeprom_shadow_phase_calib = rd_lo;
-    i2c_read_reg(&rd_lo, 0x1d);
-    i2c_read_reg(&rd_hi, 0x1e);
+    i2c_read_reg(&rd_lo, EEPROM_REG_EDIT_VALUE);
+    i2c_read_reg(&rd_hi, EEPROM_REG_EDIT_VALUE + 1);
     eeprom_shadow_edit_value = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0x32);
-    i2c_read_reg(&rd_hi, 0x33);
+    i2c_read_reg(&rd_lo, EEPROM_REG_OVERVOLTAGE_LIMIT);
+    i2c_read_reg(&rd_hi, EEPROM_REG_OVERVOLTAGE_LIMIT + 1);
     eeprom_shadow_overvoltage_limit = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0x34);
+    i2c_read_reg(&rd_lo, EEPROM_REG_OVERVOLTAGE_TIME);
     eeprom_shadow_overvoltage_time = rd_lo;
-    i2c_read_reg(&rd_lo, 0x35);
-    i2c_read_reg(&rd_hi, 0x36);
+    i2c_read_reg(&rd_lo, EEPROM_REG_UNDERVOLTAGE_LIMIT);
+    i2c_read_reg(&rd_hi, EEPROM_REG_UNDERVOLTAGE_LIMIT + 1);
     eeprom_shadow_undervoltage_limit = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0x37);
+    i2c_read_reg(&rd_lo, EEPROM_REG_UNDERVOLTAGE_TIME);
     eeprom_shadow_undervoltage_time = rd_lo;
-    i2c_read_reg(&rd_lo, 0x38);
-    i2c_read_reg(&rd_hi, 0x39);
+    i2c_read_reg(&rd_lo, EEPROM_REG_IF_OVERLOAD_LIMIT);
+    i2c_read_reg(&rd_hi, EEPROM_REG_IF_OVERLOAD_LIMIT + 1);
     eeprom_shadow_if_overload_limit = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0x3a);
+    i2c_read_reg(&rd_lo, EEPROM_REG_IF_OVERLOAD_TIME);
     eeprom_shadow_if_overload_time = rd_lo;
-    i2c_read_reg(&rd_lo, 0x3b);
-    i2c_read_reg(&rd_hi, 0x3c);
+    i2c_read_reg(&rd_lo, EEPROM_REG_CT_OVERLOAD_LIMIT);
+    i2c_read_reg(&rd_hi, EEPROM_REG_CT_OVERLOAD_LIMIT + 1);
     eeprom_shadow_ct_overload_limit = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0x3d);
+    i2c_read_reg(&rd_lo, EEPROM_REG_CT_OVERLOAD_TIME);
     eeprom_shadow_ct_overload_time = rd_lo;
-    i2c_read_reg(&rd_lo, 0x3e);
+    i2c_read_reg(&rd_lo, EEPROM_REG_PHASE_LOSS_ENABLE);
     eeprom_shadow_phase_loss_enable = rd_lo;
-    i2c_read_reg(&rd_lo, 0x3f);
+    i2c_read_reg(&rd_lo, EEPROM_REG_PHASE_BALANCE);
     eeprom_shadow_phase_balance = rd_lo;
-    i2c_read_reg(&rd_lo, 0x5a);
+    i2c_read_reg(&rd_lo, EEPROM_REG_PID_PROFILE);
     eeprom_shadow_pid_profile = rd_lo;
-    i2c_read_reg(&rd_lo, 0x5b);
+    i2c_read_reg(&rd_lo, EEPROM_REG_PROFILE1_GAIN_A);
     eeprom_shadow_profile1_gain_a = rd_lo;
-    i2c_read_reg(&rd_lo, 0x5c);
+    i2c_read_reg(&rd_lo, EEPROM_REG_PROFILE1_GAIN_B);
     eeprom_shadow_profile1_gain_b = rd_lo;
-    i2c_read_reg(&rd_lo, 0x5d);
+    i2c_read_reg(&rd_lo, EEPROM_REG_PROFILE2_GAIN_A);
     eeprom_shadow_profile2_gain_a = rd_lo;
-    i2c_read_reg(&rd_lo, 0x5e);
+    i2c_read_reg(&rd_lo, EEPROM_REG_PROFILE2_GAIN_B);
     eeprom_shadow_profile2_gain_b = rd_lo;
-    i2c_read_reg(&rd_lo, 0x5f);
+    i2c_read_reg(&rd_lo, EEPROM_REG_PROFILE3_GAIN_A);
     eeprom_shadow_profile3_gain_a = rd_lo;
-    i2c_read_reg(&rd_lo, 0x60);
+    i2c_read_reg(&rd_lo, EEPROM_REG_PROFILE3_GAIN_B);
     eeprom_shadow_profile3_gain_b = rd_lo;
-    i2c_read_reg(&rd_lo, 0x61);
+    i2c_read_reg(&rd_lo, EEPROM_REG_PROFILE4_GAIN_A);
     eeprom_shadow_profile4_gain_a = rd_lo;
-    i2c_read_reg(&rd_lo, 0x62);
+    i2c_read_reg(&rd_lo, EEPROM_REG_PROFILE4_GAIN_B);
     eeprom_shadow_profile4_gain_b = rd_lo;
-    i2c_read_reg(&rd_lo, 0x6e);
+    i2c_read_reg(&rd_lo, EEPROM_REG_CLOSED_LOOP_THRESHOLD_UPPER);
     eeprom_shadow_closed_loop_upper = rd_lo;
-    i2c_read_reg(&rd_lo, 0x6f);
+    i2c_read_reg(&rd_lo, EEPROM_REG_CLOSED_LOOP_THRESHOLD_LOWER);
     eeprom_shadow_closed_loop_lower = rd_lo;
-    i2c_read_reg(&rd_lo, 0x70);
+    i2c_read_reg(&rd_lo, EEPROM_REG_CLOSED_LOOP_GAIN_HIGH);
     eeprom_shadow_closed_loop_gain_high = rd_lo;
-    i2c_read_reg(&rd_lo, 0x71);
+    i2c_read_reg(&rd_lo, EEPROM_REG_CLOSED_LOOP_GAIN_MID);
     eeprom_shadow_closed_loop_gain_mid = rd_lo;
-    i2c_read_reg(&rd_lo, 0x72);
+    i2c_read_reg(&rd_lo, EEPROM_REG_CLOSED_LOOP_GAIN_LOW);
     eeprom_shadow_closed_loop_gain_low = rd_lo;
-    i2c_read_reg(&rd_lo, 0x64);
+    i2c_read_reg(&rd_lo, EEPROM_REG_COMMUNICATION_SLAVE_ADDRESS);
     eeprom_shadow_slave_address = rd_lo;
-    i2c_read_reg(&rd_lo, 0x65);
-    i2c_read_reg(&rd_hi, 0x66);
+    i2c_read_reg(&rd_lo, EEPROM_REG_COMMUNICATION_BAUD_INDEX);
+    i2c_read_reg(&rd_hi, EEPROM_REG_COMMUNICATION_BAUD_INDEX + 1);
     eeprom_shadow_baud_index = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0x67);
+    i2c_read_reg(&rd_lo, EEPROM_REG_COMMUNICATION_FRAME_MODE);
     eeprom_shadow_frame_mode = rd_lo;
-    i2c_read_reg(&rd_lo, 0x68);
+    i2c_read_reg(&rd_lo, EEPROM_REG_COMMUNICATION_DETECTION);
     eeprom_shadow_comm_detection = rd_lo;
-    i2c_read_reg(&rd_lo, 0x97);
-    i2c_read_reg(&rd_hi, 0x98);
+    i2c_read_reg(&rd_lo, EEPROM_REG_RUNTIME_HOURS);
+    i2c_read_reg(&rd_hi, EEPROM_REG_RUNTIME_HOURS + 1);
     eeprom_shadow_runtime_hours = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0x99);
-    i2c_read_reg(&rd_hi, 0x9a);
+    i2c_read_reg(&rd_lo, EEPROM_REG_RUNTIME_MINUTES);
+    i2c_read_reg(&rd_hi, EEPROM_REG_RUNTIME_MINUTES + 1);
     eeprom_shadow_runtime_minutes = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
   } else {
 
-    i2c_write_reg((char)eeprom_shadow_control_mode, 0xa);
-    i2c_write_reg(eeprom_shadow_transformer_ratio >> 8, 0xb);
-    i2c_write_reg((char)eeprom_shadow_transformer_ratio, 0xc);
-    i2c_write_reg(eeprom_shadow_current_limit >> 8, 0xd);
-    i2c_write_reg((char)eeprom_shadow_current_limit, 0xe);
-    i2c_write_reg((char)eeprom_shadow_soft_start_time, 0xf);
-    i2c_write_reg(eeprom_shadow_voltage_limit >> 8, 0x10);
-    i2c_write_reg((char)eeprom_shadow_voltage_limit, 0x11);
-    i2c_write_reg((char)eeprom_shadow_soft_stop_time, 0x12);
-    i2c_write_reg(eeprom_shadow_phase_limit >> 8, 0x13);
-    i2c_write_reg((char)eeprom_shadow_phase_limit, 0x14);
-    i2c_write_reg((char)eeprom_shadow_master_slave_offset, 0x15);
-    i2c_write_reg(eeprom_shadow_current_range >> 8, 0x16);
-    i2c_write_reg((char)eeprom_shadow_current_range, 0x17);
-    i2c_write_reg(eeprom_shadow_voltage_range >> 8, 0x18);
-    i2c_write_reg((char)eeprom_shadow_voltage_range, 0x19);
-    i2c_write_reg((char)eeprom_shadow_control_method, 0x1a);
-    i2c_write_reg((char)eeprom_shadow_start_mode, 0x1b);
-    i2c_write_reg((char)eeprom_shadow_phase_calib, 0x1c);
-    i2c_write_reg(eeprom_shadow_edit_value >> 8, 0x1d);
-    i2c_write_reg((char)eeprom_shadow_edit_value, 0x1e);
-    i2c_write_reg(eeprom_shadow_overvoltage_limit >> 8, 0x32);
-    i2c_write_reg((char)eeprom_shadow_overvoltage_limit, 0x33);
-    i2c_write_reg((char)eeprom_shadow_overvoltage_time, 0x34);
-    i2c_write_reg(eeprom_shadow_undervoltage_limit >> 8, 0x35);
-    i2c_write_reg((char)eeprom_shadow_undervoltage_limit, 0x36);
-    i2c_write_reg((char)eeprom_shadow_undervoltage_time, 0x37);
-    i2c_write_reg(eeprom_shadow_if_overload_limit >> 8, 0x38);
-    i2c_write_reg((char)eeprom_shadow_if_overload_limit, 0x39);
-    i2c_write_reg((char)eeprom_shadow_if_overload_time, 0x3a);
-    i2c_write_reg(eeprom_shadow_ct_overload_limit >> 8, 0x3b);
-    i2c_write_reg((char)eeprom_shadow_ct_overload_limit, 0x3c);
-    i2c_write_reg((char)eeprom_shadow_ct_overload_time, 0x3d);
-    i2c_write_reg((char)eeprom_shadow_phase_loss_enable, 0x3e);
-    i2c_write_reg((char)eeprom_shadow_phase_balance, 0x3f);
-    i2c_write_reg((char)eeprom_shadow_pid_profile, 0x5a);
-    i2c_write_reg((char)eeprom_shadow_profile1_gain_a, 0x5b);
-    i2c_write_reg((char)eeprom_shadow_profile1_gain_b, 0x5c);
-    i2c_write_reg((char)eeprom_shadow_profile2_gain_a, 0x5d);
-    i2c_write_reg((char)eeprom_shadow_profile2_gain_b, 0x5e);
-    i2c_write_reg((char)eeprom_shadow_profile3_gain_a, 0x5f);
-    i2c_write_reg((char)eeprom_shadow_profile3_gain_b, 0x60);
-    i2c_write_reg((char)eeprom_shadow_profile4_gain_a, 0x61);
-    i2c_write_reg((char)eeprom_shadow_profile4_gain_b, 0x62);
-    i2c_write_reg((char)eeprom_shadow_closed_loop_upper, 0x6e);
-    i2c_write_reg((char)eeprom_shadow_closed_loop_lower, 0x6f);
-    i2c_write_reg((char)eeprom_shadow_closed_loop_gain_high, 0x70);
-    i2c_write_reg((char)eeprom_shadow_closed_loop_gain_mid, 0x71);
-    i2c_write_reg((char)eeprom_shadow_closed_loop_gain_low, 0x72);
-    i2c_write_reg((char)eeprom_shadow_slave_address, 0x64);
-    i2c_write_reg(eeprom_shadow_baud_index >> 8, 0x65);
-    i2c_write_reg((char)eeprom_shadow_baud_index, 0x66);
-    i2c_write_reg((char)eeprom_shadow_frame_mode, 0x67);
-    i2c_write_reg((char)eeprom_shadow_comm_detection, 0x68);
-    i2c_write_reg(eeprom_shadow_runtime_hours >> 8, 0x97);
-    i2c_write_reg((char)eeprom_shadow_runtime_hours, 0x98);
-    i2c_write_reg(eeprom_shadow_runtime_minutes >> 8, 0x99);
-    i2c_write_reg((char)eeprom_shadow_runtime_minutes, 0x9a);
-    i2c_write_reg(0x55, 5);
-    i2c_write_reg(0x55, 6);
+    i2c_write_reg((char)eeprom_shadow_control_mode, EEPROM_REG_CONTROL_MODE);
+    i2c_write_reg(eeprom_shadow_transformer_ratio >> 8, EEPROM_REG_TRANSFORMER_RATIO);
+    i2c_write_reg((char)eeprom_shadow_transformer_ratio, EEPROM_REG_TRANSFORMER_RATIO + 1);
+    i2c_write_reg(eeprom_shadow_current_limit >> 8, EEPROM_REG_CURRENT_LIMIT);
+    i2c_write_reg((char)eeprom_shadow_current_limit, EEPROM_REG_CURRENT_LIMIT + 1);
+    i2c_write_reg((char)eeprom_shadow_soft_start_time, EEPROM_REG_SOFT_START_TIME);
+    i2c_write_reg(eeprom_shadow_voltage_limit >> 8, EEPROM_REG_VOLTAGE_LIMIT);
+    i2c_write_reg((char)eeprom_shadow_voltage_limit, EEPROM_REG_VOLTAGE_LIMIT + 1);
+    i2c_write_reg((char)eeprom_shadow_soft_stop_time, EEPROM_REG_SOFT_STOP_TIME);
+    i2c_write_reg(eeprom_shadow_phase_limit >> 8, EEPROM_REG_PHASE_LIMIT);
+    i2c_write_reg((char)eeprom_shadow_phase_limit, EEPROM_REG_PHASE_LIMIT + 1);
+    i2c_write_reg((char)eeprom_shadow_master_slave_offset, EEPROM_REG_MASTER_SLAVE_OFFSET);
+    i2c_write_reg(eeprom_shadow_current_range >> 8, EEPROM_REG_CURRENT_RANGE);
+    i2c_write_reg((char)eeprom_shadow_current_range, EEPROM_REG_CURRENT_RANGE + 1);
+    i2c_write_reg(eeprom_shadow_voltage_range >> 8, EEPROM_REG_VOLTAGE_RANGE);
+    i2c_write_reg((char)eeprom_shadow_voltage_range, EEPROM_REG_VOLTAGE_RANGE + 1);
+    i2c_write_reg((char)eeprom_shadow_control_method, EEPROM_REG_CONTROL_METHOD);
+    i2c_write_reg((char)eeprom_shadow_start_mode, EEPROM_REG_START_MODE);
+    i2c_write_reg((char)eeprom_shadow_phase_calib, EEPROM_REG_PHASE_CALIB);
+    i2c_write_reg(eeprom_shadow_edit_value >> 8, EEPROM_REG_EDIT_VALUE);
+    i2c_write_reg((char)eeprom_shadow_edit_value, EEPROM_REG_EDIT_VALUE + 1);
+    i2c_write_reg(eeprom_shadow_overvoltage_limit >> 8, EEPROM_REG_OVERVOLTAGE_LIMIT);
+    i2c_write_reg((char)eeprom_shadow_overvoltage_limit, EEPROM_REG_OVERVOLTAGE_LIMIT + 1);
+    i2c_write_reg((char)eeprom_shadow_overvoltage_time, EEPROM_REG_OVERVOLTAGE_TIME);
+    i2c_write_reg(eeprom_shadow_undervoltage_limit >> 8, EEPROM_REG_UNDERVOLTAGE_LIMIT);
+    i2c_write_reg((char)eeprom_shadow_undervoltage_limit, EEPROM_REG_UNDERVOLTAGE_LIMIT + 1);
+    i2c_write_reg((char)eeprom_shadow_undervoltage_time, EEPROM_REG_UNDERVOLTAGE_TIME);
+    i2c_write_reg(eeprom_shadow_if_overload_limit >> 8, EEPROM_REG_IF_OVERLOAD_LIMIT);
+    i2c_write_reg((char)eeprom_shadow_if_overload_limit, EEPROM_REG_IF_OVERLOAD_LIMIT + 1);
+    i2c_write_reg((char)eeprom_shadow_if_overload_time, EEPROM_REG_IF_OVERLOAD_TIME);
+    i2c_write_reg(eeprom_shadow_ct_overload_limit >> 8, EEPROM_REG_CT_OVERLOAD_LIMIT);
+    i2c_write_reg((char)eeprom_shadow_ct_overload_limit, EEPROM_REG_CT_OVERLOAD_LIMIT + 1);
+    i2c_write_reg((char)eeprom_shadow_ct_overload_time, EEPROM_REG_CT_OVERLOAD_TIME);
+    i2c_write_reg((char)eeprom_shadow_phase_loss_enable, EEPROM_REG_PHASE_LOSS_ENABLE);
+    i2c_write_reg((char)eeprom_shadow_phase_balance, EEPROM_REG_PHASE_BALANCE);
+    i2c_write_reg((char)eeprom_shadow_pid_profile, EEPROM_REG_PID_PROFILE);
+    i2c_write_reg((char)eeprom_shadow_profile1_gain_a, EEPROM_REG_PROFILE1_GAIN_A);
+    i2c_write_reg((char)eeprom_shadow_profile1_gain_b, EEPROM_REG_PROFILE1_GAIN_B);
+    i2c_write_reg((char)eeprom_shadow_profile2_gain_a, EEPROM_REG_PROFILE2_GAIN_A);
+    i2c_write_reg((char)eeprom_shadow_profile2_gain_b, EEPROM_REG_PROFILE2_GAIN_B);
+    i2c_write_reg((char)eeprom_shadow_profile3_gain_a, EEPROM_REG_PROFILE3_GAIN_A);
+    i2c_write_reg((char)eeprom_shadow_profile3_gain_b, EEPROM_REG_PROFILE3_GAIN_B);
+    i2c_write_reg((char)eeprom_shadow_profile4_gain_a, EEPROM_REG_PROFILE4_GAIN_A);
+    i2c_write_reg((char)eeprom_shadow_profile4_gain_b, EEPROM_REG_PROFILE4_GAIN_B);
+    i2c_write_reg((char)eeprom_shadow_closed_loop_upper, EEPROM_REG_CLOSED_LOOP_THRESHOLD_UPPER);
+    i2c_write_reg((char)eeprom_shadow_closed_loop_lower, EEPROM_REG_CLOSED_LOOP_THRESHOLD_LOWER);
+    i2c_write_reg((char)eeprom_shadow_closed_loop_gain_high, EEPROM_REG_CLOSED_LOOP_GAIN_HIGH);
+    i2c_write_reg((char)eeprom_shadow_closed_loop_gain_mid, EEPROM_REG_CLOSED_LOOP_GAIN_MID);
+    i2c_write_reg((char)eeprom_shadow_closed_loop_gain_low, EEPROM_REG_CLOSED_LOOP_GAIN_LOW);
+    i2c_write_reg((char)eeprom_shadow_slave_address, EEPROM_REG_COMMUNICATION_SLAVE_ADDRESS);
+    i2c_write_reg(eeprom_shadow_baud_index >> 8, EEPROM_REG_COMMUNICATION_BAUD_INDEX);
+    i2c_write_reg((char)eeprom_shadow_baud_index, EEPROM_REG_COMMUNICATION_BAUD_INDEX + 1);
+    i2c_write_reg((char)eeprom_shadow_frame_mode, EEPROM_REG_COMMUNICATION_FRAME_MODE);
+    i2c_write_reg((char)eeprom_shadow_comm_detection, EEPROM_REG_COMMUNICATION_DETECTION);
+    i2c_write_reg(eeprom_shadow_runtime_hours >> 8, EEPROM_REG_RUNTIME_HOURS);
+    i2c_write_reg((char)eeprom_shadow_runtime_hours, EEPROM_REG_RUNTIME_HOURS + 1);
+    i2c_write_reg(eeprom_shadow_runtime_minutes >> 8, EEPROM_REG_RUNTIME_MINUTES);
+    i2c_write_reg((char)eeprom_shadow_runtime_minutes, EEPROM_REG_RUNTIME_MINUTES + 1);
+    i2c_write_reg(EEPROM_MAGIC_BANK_A, EEPROM_REG_BANK_A_MAGIC_FIRST);
+    i2c_write_reg(EEPROM_MAGIC_BANK_A, EEPROM_REG_BANK_A_MAGIC_SECOND);
   }
-  i2c_read_reg(&rd_lo, 7);
-  i2c_read_reg(&rd_hi, 8);
-  if (((char)rd_lo == 'f') || ((char)rd_hi == 'f')) {
+  i2c_read_reg(&rd_lo, EEPROM_REG_BANK_B_MAGIC_FIRST);
+  i2c_read_reg(&rd_hi, EEPROM_REG_BANK_B_MAGIC_SECOND);
+  if (((char)rd_lo == EEPROM_MAGIC_BANK_B) || ((char)rd_hi == EEPROM_MAGIC_BANK_B)) {
 
-    i2c_read_reg(&rd_lo, 0x1f);
+    i2c_read_reg(&rd_lo, EEPROM_REG_EMERGENCY_STOP);
     eeprom_shadow_emergency_stop = rd_lo;
-    i2c_read_reg(&rd_lo, 0x20);
+    i2c_read_reg(&rd_lo, EEPROM_REG_FEEDBACK_MODE);
     eeprom_shadow_feedback_mode = rd_lo;
-    i2c_read_reg(&rd_lo, 0x21);
+    i2c_read_reg(&rd_lo, EEPROM_REG_INPUT_MODE);
     eeprom_shadow_input_mode = rd_lo;
-    i2c_read_reg(&rd_lo, 0x22);
+    i2c_read_reg(&rd_lo, EEPROM_REG_AUXILIARY_MODE);
     eeprom_shadow_auxiliary_mode = rd_lo;
-    i2c_read_reg(&rd_lo, 0x23);
+    i2c_read_reg(&rd_lo, EEPROM_REG_OUTPUT_PHASE);
     eeprom_shadow_output_phase = rd_lo;
-    i2c_read_reg(&rd_lo, 0x24);
-    i2c_read_reg(&rd_hi, 0x25);
+    i2c_read_reg(&rd_lo, EEPROM_REG_REMOTE_ENABLE);
+    i2c_read_reg(&rd_hi, EEPROM_REG_REMOTE_ENABLE + 1);
     eeprom_shadow_remote_enable = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0x26);
-    i2c_read_reg(&rd_hi, 0x27);
+    i2c_read_reg(&rd_lo, EEPROM_REG_START_PHASE);
+    i2c_read_reg(&rd_hi, EEPROM_REG_START_PHASE + 1);
     eeprom_shadow_start_phase = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0xc9);
-    i2c_read_reg(&rd_hi, 0xca);
+    i2c_read_reg(&rd_lo, EEPROM_REG_FREQUENCY_ADJUST);
+    i2c_read_reg(&rd_hi, EEPROM_REG_FREQUENCY_ADJUST + 1);
     eeprom_shadow_frequency_adjust = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0xcb);
-    i2c_read_reg(&rd_hi, 0xcc);
+    i2c_read_reg(&rd_lo, EEPROM_REG_CURRENT_CALIBRATION_A);
+    i2c_read_reg(&rd_hi, EEPROM_REG_CURRENT_CALIBRATION_A + 1);
     eeprom_shadow_current_calibration_a = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0xcd);
-    i2c_read_reg(&rd_hi, 0xce);
+    i2c_read_reg(&rd_lo, EEPROM_REG_CURRENT_CALIBRATION_B);
+    i2c_read_reg(&rd_hi, EEPROM_REG_CURRENT_CALIBRATION_B + 1);
     eeprom_shadow_current_calibration_b = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0xcf);
-    i2c_read_reg(&rd_hi, 0xd0);
+    i2c_read_reg(&rd_lo, EEPROM_REG_CURRENT_CALIBRATION_C);
+    i2c_read_reg(&rd_hi, EEPROM_REG_CURRENT_CALIBRATION_C + 1);
     eeprom_shadow_current_calibration_c = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0xd1);
-    i2c_read_reg(&rd_hi, 0xd2);
+    i2c_read_reg(&rd_lo, EEPROM_REG_FIELD_CALIBRATION);
+    i2c_read_reg(&rd_hi, EEPROM_REG_FIELD_CALIBRATION + 1);
     eeprom_shadow_field_calibration = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
-    i2c_read_reg(&rd_lo, 0xd3);
-    i2c_read_reg(&rd_hi, 0xd4);
+    i2c_read_reg(&rd_lo, EEPROM_REG_VOLTAGE_CALIBRATION);
+    i2c_read_reg(&rd_hi, EEPROM_REG_VOLTAGE_CALIBRATION + 1);
     eeprom_shadow_voltage_calibration = (rd_hi & 0xff) + (rd_lo & 0xff) * 0x100;
   } else {
 
-    i2c_write_reg((char)eeprom_shadow_emergency_stop, 0x1f);
-    i2c_write_reg((char)eeprom_shadow_feedback_mode, 0x20);
-    i2c_write_reg((char)eeprom_shadow_input_mode, 0x21);
-    i2c_write_reg((char)eeprom_shadow_auxiliary_mode, 0x22);
-    i2c_write_reg((char)eeprom_shadow_output_phase, 0x23);
-    i2c_write_reg(eeprom_shadow_remote_enable >> 8, 0x24);
-    i2c_write_reg((char)eeprom_shadow_remote_enable, 0x25);
-    i2c_write_reg(eeprom_shadow_start_phase >> 8, 0x26);
-    i2c_write_reg((char)eeprom_shadow_start_phase, 0x27);
-    i2c_write_reg(eeprom_shadow_frequency_adjust >> 8, 0xc9);
-    i2c_write_reg((char)eeprom_shadow_frequency_adjust, 0xca);
-    i2c_write_reg(eeprom_shadow_current_calibration_a >> 8, 0xcb);
-    i2c_write_reg((char)eeprom_shadow_current_calibration_a, 0xcc);
-    i2c_write_reg(eeprom_shadow_current_calibration_b >> 8, 0xcd);
-    i2c_write_reg((char)eeprom_shadow_current_calibration_b, 0xce);
-    i2c_write_reg(eeprom_shadow_current_calibration_c >> 8, 0xcf);
-    i2c_write_reg((char)eeprom_shadow_current_calibration_c, 0xd0);
-    i2c_write_reg(eeprom_shadow_field_calibration >> 8, 0xd1);
-    i2c_write_reg((char)eeprom_shadow_field_calibration, 0xd2);
-    i2c_write_reg(eeprom_shadow_voltage_calibration >> 8, 0xd3);
-    i2c_write_reg((char)eeprom_shadow_voltage_calibration, 0xd4);
-    i2c_write_reg(0x66, 7);
-    i2c_write_reg(0x66, 8);
+    i2c_write_reg((char)eeprom_shadow_emergency_stop, EEPROM_REG_EMERGENCY_STOP);
+    i2c_write_reg((char)eeprom_shadow_feedback_mode, EEPROM_REG_FEEDBACK_MODE);
+    i2c_write_reg((char)eeprom_shadow_input_mode, EEPROM_REG_INPUT_MODE);
+    i2c_write_reg((char)eeprom_shadow_auxiliary_mode, EEPROM_REG_AUXILIARY_MODE);
+    i2c_write_reg((char)eeprom_shadow_output_phase, EEPROM_REG_OUTPUT_PHASE);
+    i2c_write_reg(eeprom_shadow_remote_enable >> 8, EEPROM_REG_REMOTE_ENABLE);
+    i2c_write_reg((char)eeprom_shadow_remote_enable, EEPROM_REG_REMOTE_ENABLE + 1);
+    i2c_write_reg(eeprom_shadow_start_phase >> 8, EEPROM_REG_START_PHASE);
+    i2c_write_reg((char)eeprom_shadow_start_phase, EEPROM_REG_START_PHASE + 1);
+    i2c_write_reg(eeprom_shadow_frequency_adjust >> 8, EEPROM_REG_FREQUENCY_ADJUST);
+    i2c_write_reg((char)eeprom_shadow_frequency_adjust, EEPROM_REG_FREQUENCY_ADJUST + 1);
+    i2c_write_reg(eeprom_shadow_current_calibration_a >> 8, EEPROM_REG_CURRENT_CALIBRATION_A);
+    i2c_write_reg((char)eeprom_shadow_current_calibration_a, EEPROM_REG_CURRENT_CALIBRATION_A + 1);
+    i2c_write_reg(eeprom_shadow_current_calibration_b >> 8, EEPROM_REG_CURRENT_CALIBRATION_B);
+    i2c_write_reg((char)eeprom_shadow_current_calibration_b, EEPROM_REG_CURRENT_CALIBRATION_B + 1);
+    i2c_write_reg(eeprom_shadow_current_calibration_c >> 8, EEPROM_REG_CURRENT_CALIBRATION_C);
+    i2c_write_reg((char)eeprom_shadow_current_calibration_c, EEPROM_REG_CURRENT_CALIBRATION_C + 1);
+    i2c_write_reg(eeprom_shadow_field_calibration >> 8, EEPROM_REG_FIELD_CALIBRATION);
+    i2c_write_reg((char)eeprom_shadow_field_calibration, EEPROM_REG_FIELD_CALIBRATION + 1);
+    i2c_write_reg(eeprom_shadow_voltage_calibration >> 8, EEPROM_REG_VOLTAGE_CALIBRATION);
+    i2c_write_reg((char)eeprom_shadow_voltage_calibration, EEPROM_REG_VOLTAGE_CALIBRATION + 1);
+    i2c_write_reg(EEPROM_MAGIC_BANK_B, EEPROM_REG_BANK_B_MAGIC_FIRST);
+    i2c_write_reg(EEPROM_MAGIC_BANK_B, EEPROM_REG_BANK_B_MAGIC_SECOND);
   }
 
   parameter_control_mode = eeprom_shadow_control_mode;
@@ -326,70 +327,118 @@ void parameters_load_config(void) {
 
 /* EEPROM 参数描述表：活动地址、影子地址、EEPROM 起始寄存器与存储宽度。 */
 static const eeprom_parameter_desc_t eeprom_parameter_table[] = {
-    {&parameter_control_mode, &eeprom_shadow_control_mode, 0x0A, PARAMETER_STORAGE_BYTE},
-    {&parameter_transformer_ratio, &eeprom_shadow_transformer_ratio, 0x0B, PARAMETER_STORAGE_WORD},
-    {&parameter_current_limit, &eeprom_shadow_current_limit, 0x0D, PARAMETER_STORAGE_WORD},
-    {&parameter_soft_start_time, &eeprom_shadow_soft_start_time, 0x0F, PARAMETER_STORAGE_BYTE},
-    {&parameter_voltage_limit, &eeprom_shadow_voltage_limit, 0x10, PARAMETER_STORAGE_WORD},
-    {&parameter_soft_stop_time, &eeprom_shadow_soft_stop_time, 0x12, PARAMETER_STORAGE_BYTE},
-    {&parameter_phase_limit, &eeprom_shadow_phase_limit, 0x13, PARAMETER_STORAGE_WORD},
+    {&parameter_control_mode, &eeprom_shadow_control_mode, EEPROM_REG_CONTROL_MODE,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_transformer_ratio, &eeprom_shadow_transformer_ratio, EEPROM_REG_TRANSFORMER_RATIO,
+     PARAMETER_STORAGE_WORD},
+    {&parameter_current_limit, &eeprom_shadow_current_limit, EEPROM_REG_CURRENT_LIMIT,
+     PARAMETER_STORAGE_WORD},
+    {&parameter_soft_start_time, &eeprom_shadow_soft_start_time, EEPROM_REG_SOFT_START_TIME,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_voltage_limit, &eeprom_shadow_voltage_limit, EEPROM_REG_VOLTAGE_LIMIT,
+     PARAMETER_STORAGE_WORD},
+    {&parameter_soft_stop_time, &eeprom_shadow_soft_stop_time, EEPROM_REG_SOFT_STOP_TIME,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_phase_limit, &eeprom_shadow_phase_limit, EEPROM_REG_PHASE_LIMIT,
+     PARAMETER_STORAGE_WORD},
     {&parameter_master_slave_offset, &eeprom_shadow_master_slave_offset, 0x15,
      PARAMETER_STORAGE_BYTE},
-    {&parameter_current_range, &eeprom_shadow_current_range, 0x16, PARAMETER_STORAGE_WORD},
-    {&parameter_voltage_range, &eeprom_shadow_voltage_range, 0x18, PARAMETER_STORAGE_WORD},
-    {&parameter_control_method, &eeprom_shadow_control_method, 0x1A, PARAMETER_STORAGE_BYTE},
-    {&parameter_start_mode, &eeprom_shadow_start_mode, 0x1B, PARAMETER_STORAGE_BYTE},
-    {&parameter_phase_calib, &eeprom_shadow_phase_calib, 0x1C, PARAMETER_STORAGE_BYTE},
-    {&parameter_edit_value, &eeprom_shadow_edit_value, 0x1D, PARAMETER_STORAGE_WORD},
-    {&parameter_emergency_stop, &eeprom_shadow_emergency_stop, 0x1F, PARAMETER_STORAGE_BYTE},
-    {&parameter_feedback_mode, &eeprom_shadow_feedback_mode, 0x20, PARAMETER_STORAGE_BYTE},
-    {&parameter_input_mode, &eeprom_shadow_input_mode, 0x21, PARAMETER_STORAGE_BYTE},
-    {&parameter_auxiliary_mode, &eeprom_shadow_auxiliary_mode, 0x22, PARAMETER_STORAGE_BYTE},
-    {&parameter_output_phase, &eeprom_shadow_output_phase, 0x23, PARAMETER_STORAGE_BYTE},
-    {&parameter_remote_enable, &eeprom_shadow_remote_enable, 0x24, PARAMETER_STORAGE_WORD},
-    {&parameter_start_phase, &eeprom_shadow_start_phase, 0x26, PARAMETER_STORAGE_WORD},
-    {&parameter_overvoltage_limit, &eeprom_shadow_overvoltage_limit, 0x32, PARAMETER_STORAGE_WORD},
-    {&parameter_overvoltage_time, &eeprom_shadow_overvoltage_time, 0x34, PARAMETER_STORAGE_BYTE},
+    {&parameter_current_range, &eeprom_shadow_current_range, EEPROM_REG_CURRENT_RANGE,
+     PARAMETER_STORAGE_WORD},
+    {&parameter_voltage_range, &eeprom_shadow_voltage_range, EEPROM_REG_VOLTAGE_RANGE,
+     PARAMETER_STORAGE_WORD},
+    {&parameter_control_method, &eeprom_shadow_control_method, EEPROM_REG_CONTROL_METHOD,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_start_mode, &eeprom_shadow_start_mode, EEPROM_REG_START_MODE,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_phase_calib, &eeprom_shadow_phase_calib, EEPROM_REG_PHASE_CALIB,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_edit_value, &eeprom_shadow_edit_value, EEPROM_REG_EDIT_VALUE,
+     PARAMETER_STORAGE_WORD},
+    {&parameter_emergency_stop, &eeprom_shadow_emergency_stop, EEPROM_REG_EMERGENCY_STOP,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_feedback_mode, &eeprom_shadow_feedback_mode, EEPROM_REG_FEEDBACK_MODE,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_input_mode, &eeprom_shadow_input_mode, EEPROM_REG_INPUT_MODE,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_auxiliary_mode, &eeprom_shadow_auxiliary_mode, EEPROM_REG_AUXILIARY_MODE,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_output_phase, &eeprom_shadow_output_phase, EEPROM_REG_OUTPUT_PHASE,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_remote_enable, &eeprom_shadow_remote_enable, EEPROM_REG_REMOTE_ENABLE,
+     PARAMETER_STORAGE_WORD},
+    {&parameter_start_phase, &eeprom_shadow_start_phase, EEPROM_REG_START_PHASE,
+     PARAMETER_STORAGE_WORD},
+    {&parameter_overvoltage_limit, &eeprom_shadow_overvoltage_limit, EEPROM_REG_OVERVOLTAGE_LIMIT,
+     PARAMETER_STORAGE_WORD},
+    {&parameter_overvoltage_time, &eeprom_shadow_overvoltage_time, EEPROM_REG_OVERVOLTAGE_TIME,
+     PARAMETER_STORAGE_BYTE},
     {&parameter_undervoltage_limit, &eeprom_shadow_undervoltage_limit, 0x35,
      PARAMETER_STORAGE_WORD},
-    {&parameter_undervoltage_time, &eeprom_shadow_undervoltage_time, 0x37, PARAMETER_STORAGE_BYTE},
-    {&parameter_if_overload_limit, &eeprom_shadow_if_overload_limit, 0x38, PARAMETER_STORAGE_WORD},
-    {&parameter_if_overload_time, &eeprom_shadow_if_overload_time, 0x3A, PARAMETER_STORAGE_BYTE},
-    {&parameter_ct_overload_limit, &eeprom_shadow_ct_overload_limit, 0x3B, PARAMETER_STORAGE_WORD},
-    {&parameter_ct_overload_time, &eeprom_shadow_ct_overload_time, 0x3D, PARAMETER_STORAGE_BYTE},
-    {&parameter_phase_loss_enable, &eeprom_shadow_phase_loss_enable, 0x3E, PARAMETER_STORAGE_BYTE},
-    {&parameter_phase_balance, &eeprom_shadow_phase_balance, 0x3F, PARAMETER_STORAGE_BYTE},
-    {&parameter_pid_profile, &eeprom_shadow_pid_profile, 0x5A, PARAMETER_STORAGE_BYTE},
-    {&parameter_profile1_gain_a, &eeprom_shadow_profile1_gain_a, 0x5B, PARAMETER_STORAGE_BYTE},
-    {&parameter_profile1_gain_b, &eeprom_shadow_profile1_gain_b, 0x5C, PARAMETER_STORAGE_BYTE},
-    {&parameter_profile2_gain_a, &eeprom_shadow_profile2_gain_a, 0x5D, PARAMETER_STORAGE_BYTE},
-    {&parameter_profile2_gain_b, &eeprom_shadow_profile2_gain_b, 0x5E, PARAMETER_STORAGE_BYTE},
-    {&parameter_profile3_gain_a, &eeprom_shadow_profile3_gain_a, 0x5F, PARAMETER_STORAGE_BYTE},
-    {&parameter_profile3_gain_b, &eeprom_shadow_profile3_gain_b, 0x60, PARAMETER_STORAGE_BYTE},
-    {&parameter_profile4_gain_a, &eeprom_shadow_profile4_gain_a, 0x61, PARAMETER_STORAGE_BYTE},
-    {&parameter_profile4_gain_b, &eeprom_shadow_profile4_gain_b, 0x62, PARAMETER_STORAGE_BYTE},
-    {&parameter_closed_loop_upper, &eeprom_shadow_closed_loop_upper, 0x6E, PARAMETER_STORAGE_BYTE},
-    {&parameter_closed_loop_lower, &eeprom_shadow_closed_loop_lower, 0x6F, PARAMETER_STORAGE_BYTE},
+    {&parameter_undervoltage_time, &eeprom_shadow_undervoltage_time, EEPROM_REG_UNDERVOLTAGE_TIME,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_if_overload_limit, &eeprom_shadow_if_overload_limit, EEPROM_REG_IF_OVERLOAD_LIMIT,
+     PARAMETER_STORAGE_WORD},
+    {&parameter_if_overload_time, &eeprom_shadow_if_overload_time, EEPROM_REG_IF_OVERLOAD_TIME,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_ct_overload_limit, &eeprom_shadow_ct_overload_limit, EEPROM_REG_CT_OVERLOAD_LIMIT,
+     PARAMETER_STORAGE_WORD},
+    {&parameter_ct_overload_time, &eeprom_shadow_ct_overload_time, EEPROM_REG_CT_OVERLOAD_TIME,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_phase_loss_enable, &eeprom_shadow_phase_loss_enable, EEPROM_REG_PHASE_LOSS_ENABLE,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_phase_balance, &eeprom_shadow_phase_balance, EEPROM_REG_PHASE_BALANCE,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_pid_profile, &eeprom_shadow_pid_profile, EEPROM_REG_PID_PROFILE,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_profile1_gain_a, &eeprom_shadow_profile1_gain_a, EEPROM_REG_PROFILE1_GAIN_A,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_profile1_gain_b, &eeprom_shadow_profile1_gain_b, EEPROM_REG_PROFILE1_GAIN_B,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_profile2_gain_a, &eeprom_shadow_profile2_gain_a, EEPROM_REG_PROFILE2_GAIN_A,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_profile2_gain_b, &eeprom_shadow_profile2_gain_b, EEPROM_REG_PROFILE2_GAIN_B,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_profile3_gain_a, &eeprom_shadow_profile3_gain_a, EEPROM_REG_PROFILE3_GAIN_A,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_profile3_gain_b, &eeprom_shadow_profile3_gain_b, EEPROM_REG_PROFILE3_GAIN_B,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_profile4_gain_a, &eeprom_shadow_profile4_gain_a, EEPROM_REG_PROFILE4_GAIN_A,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_profile4_gain_b, &eeprom_shadow_profile4_gain_b, EEPROM_REG_PROFILE4_GAIN_B,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_closed_loop_upper, &eeprom_shadow_closed_loop_upper,
+     EEPROM_REG_CLOSED_LOOP_THRESHOLD_UPPER, PARAMETER_STORAGE_BYTE},
+    {&parameter_closed_loop_lower, &eeprom_shadow_closed_loop_lower,
+     EEPROM_REG_CLOSED_LOOP_THRESHOLD_LOWER, PARAMETER_STORAGE_BYTE},
     {&parameter_closed_loop_gain_high, &eeprom_shadow_closed_loop_gain_high, 0x70,
      PARAMETER_STORAGE_BYTE},
     {&parameter_closed_loop_gain_mid, &eeprom_shadow_closed_loop_gain_mid, 0x71,
      PARAMETER_STORAGE_BYTE},
     {&parameter_closed_loop_gain_low, &eeprom_shadow_closed_loop_gain_low, 0x72,
      PARAMETER_STORAGE_BYTE},
-    {&parameter_slave_address, &eeprom_shadow_slave_address, 0x64, PARAMETER_STORAGE_BYTE},
-    {&parameter_baud_index, &eeprom_shadow_baud_index, 0x65, PARAMETER_STORAGE_WORD},
-    {&parameter_frame_mode, &eeprom_shadow_frame_mode, 0x67, PARAMETER_STORAGE_BYTE},
-    {&parameter_comm_detection, &eeprom_shadow_comm_detection, 0x68, PARAMETER_STORAGE_BYTE},
-    {&parameter_runtime_hours, &eeprom_shadow_runtime_hours, 0x97, PARAMETER_STORAGE_WORD},
-    {&parameter_runtime_minutes, &eeprom_shadow_runtime_minutes, 0x99, PARAMETER_STORAGE_WORD},
-    {&parameter_frequency_adjust, &eeprom_shadow_frequency_adjust, 0xC9, PARAMETER_STORAGE_WORD},
+    {&parameter_slave_address, &eeprom_shadow_slave_address, EEPROM_REG_COMMUNICATION_SLAVE_ADDRESS,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_baud_index, &eeprom_shadow_baud_index, EEPROM_REG_COMMUNICATION_BAUD_INDEX,
+     PARAMETER_STORAGE_WORD},
+    {&parameter_frame_mode, &eeprom_shadow_frame_mode, EEPROM_REG_COMMUNICATION_FRAME_MODE,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_comm_detection, &eeprom_shadow_comm_detection, EEPROM_REG_COMMUNICATION_DETECTION,
+     PARAMETER_STORAGE_BYTE},
+    {&parameter_runtime_hours, &eeprom_shadow_runtime_hours, EEPROM_REG_RUNTIME_HOURS,
+     PARAMETER_STORAGE_WORD},
+    {&parameter_runtime_minutes, &eeprom_shadow_runtime_minutes, EEPROM_REG_RUNTIME_MINUTES,
+     PARAMETER_STORAGE_WORD},
+    {&parameter_frequency_adjust, &eeprom_shadow_frequency_adjust, EEPROM_REG_FREQUENCY_ADJUST,
+     PARAMETER_STORAGE_WORD},
     {&parameter_current_calibration_a, &eeprom_shadow_current_calibration_a, 0xCB,
      PARAMETER_STORAGE_WORD},
     {&parameter_current_calibration_b, &eeprom_shadow_current_calibration_b, 0xCD,
      PARAMETER_STORAGE_WORD},
     {&parameter_current_calibration_c, &eeprom_shadow_current_calibration_c, 0xCF,
      PARAMETER_STORAGE_WORD},
-    {&parameter_field_calibration, &eeprom_shadow_field_calibration, 0xD1, PARAMETER_STORAGE_WORD},
+    {&parameter_field_calibration, &eeprom_shadow_field_calibration, EEPROM_REG_FIELD_CALIBRATION,
+     PARAMETER_STORAGE_WORD},
     {&parameter_voltage_calibration, &eeprom_shadow_voltage_calibration, 0xD3,
      PARAMETER_STORAGE_WORD},
 };

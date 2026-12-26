@@ -4,6 +4,6 @@
 
 #include "common/types.h"
 
-void ui_state_machine_process(int key_code);
+void ui_state_machine_process(key_code_t key_code);
 
 #endif /* FIRMWARE_APP_UI_STATE_MACHINE_H */

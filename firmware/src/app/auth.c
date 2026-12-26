@@ -1,6 +1,7 @@
 /* 认证服务：1-Wire 挑战-应答、超时与重试计数。 */
 
 #include "common/types.h"
+#include "common/constants.h"
 #include "memory/firmware_memory_map.h"
 #include "bsp/lpc1765_regs.h"
 #include "app/auth.h"
@@ -42,7 +43,7 @@ uint32_t auth_challenge(void) {
           ((challenge_byte ^ 0x3f) + (challenge_byte | 0xa9) + (challenge_byte & 0xbc)) & 0xff;
     }
     if (bit_index == 0x10) {
-      challenge_byte = 0x55;
+      challenge_byte = AUTH_CHALLENGE_CONSTANT;
     }
     FIO2->CLR = FIO2->CLR | 2; /* P2.1 数据线拉低 */
     if ((challenge_byte & 0x80) != 0) {

@@ -50,17 +50,18 @@ firmware/
 | `src/app/main.c` | 启动初始化序列与周期主循环 |
 | `src/bsp/gpio.c` | 引脚方向/电平配置、输入方向初始化、继电器/LED 控制 |
 | `src/bsp/nvic.c` | NVIC 中断使能 |
-| `src/drivers/lcd.c` | 12864 LCD 初始化、字库渲染、数字格式化与整屏显示 |
+| `src/drivers/lcd.c`、`src/drivers/lcd_bus.c`、`src/drivers/lcd_resources.c` | 12864 LCD 文本/数值渲染、总线时序初始化与字库资源 |
 | `src/drivers/i2c.c` | GPIO 模拟 I2C 与 AT24C02C EEPROM 读写 |
 | `src/drivers/adc.c` | ADC0 采样、六通道轮转、平均与标定换算 |
 | `src/drivers/uart3.c` | UART3 初始化、RS-485 方向控制、收发与超时管理 |
 | `src/protocol/crc16.c` | Modbus CRC16 查表计算 |
-| `src/protocol/modbus_registers.c` | Modbus 保持寄存器读写分派与参数槽映射 |
-| `src/protocol/modbus_server.c` | Modbus RTU 从站帧解析、CRC 校验与功能码分发 |
+| `src/protocol/modbus_registers.c` | Modbus 保持寄存器读写分派与参数槽映射（表下标 = 协议地址 - 1） |
+| `src/protocol/modbus_server.c` | Modbus RTU 从站帧解析、CRC 校验、读与多寄存器写 |
+| `src/protocol/modbus_write_single.c` | Modbus 单寄存器写参数校验与分发 |
 | `src/app/input.c` | 面板/端子输入扫描、编码器解码、去抖与联锁检查 |
-| `src/app/ui_state_machine.c` | 人机界面状态机：页面路由、编辑、运行/停机控制 |
+| `src/app/ui_state_machine.c`、`src/app/ui_pages_*.c` | 人机界面公共状态更新、主入口分发与各页面处理 |
 | `src/app/parameters.c` | EEPROM 双银行配置加载与 57 项参数同步 |
-| `src/app/output_stage.c` | 输出级：触发角计算、保护、软起停与中断处理（含 TIMER1 脉冲扫描） |
+| `src/app/output_stage.c`、`src/app/output_protection.c`、`src/app/output_phase.c` | 输出级主流程、保护检查与相位/外部中断处理（含 TIMER1 脉冲扫描） |
 | `src/app/closed_loop.c` | 分段增益 PID 计算与节流缓存 |
 | `src/app/auth.c` | 1-Wire 认证挑战、超时与重试循环 |
 | `src/app/frequency_adjust.c` | 联锁页频率微调与 EEPROM 同步 |
@@ -84,7 +85,7 @@ firmware/
 
 ## 5. 错误处理与运行状态
 
-- 过压、欠压、过流、缺相等保护在输出级中更新 `output_fault_flags`。
+- 过压、欠压、过流、缺相等保护在 `output_protection.c` 中更新 `output_fault_flags`（统一使用 `FAULT_*` 位名）。
 - 故障状态触发安全输出（关断触发脉冲、置继电器报警、关闭运行指示），
   并按页面对应故障代码显示。
 - 看门狗超时计数用于运行监控；主循环与初始化流程在关键节点喂狗。

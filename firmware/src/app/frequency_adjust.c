@@ -3,6 +3,7 @@
 #include "common/types.h"
 #include "memory/firmware_memory_map.h"
 #include "drivers/i2c.h"
+#include "app/parameters.h"
 #include "drivers/lcd.h"
 #include "app/ui_strings.h"
 #include "app/input.h"
@@ -13,8 +14,8 @@
 static void frequency_adjust_sync_eeprom(void) {
   if (input_debounce_p09() == 1 && parameter_frequency_adjust != eeprom_shadow_frequency_adjust) {
     eeprom_shadow_frequency_adjust = parameter_frequency_adjust;
-    i2c_write_reg((uint16_t)eeprom_shadow_frequency_adjust >> 8, 0xc9);
-    i2c_write_reg((char)eeprom_shadow_frequency_adjust, 0xca);
+    i2c_write_reg((uint16_t)eeprom_shadow_frequency_adjust >> 8, EEPROM_REG_FREQUENCY_ADJUST);
+    i2c_write_reg((char)eeprom_shadow_frequency_adjust, EEPROM_REG_FREQUENCY_ADJUST + 1);
   }
 }
 

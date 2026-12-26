@@ -7,10 +7,10 @@
 #define OUTPUT_TRIGGER_PERIOD 0x2C88   /* 周期基量：触发周期/扫描步进基准 */
 #define OUTPUT_SOFT_START_INITIAL 0x1771 /* 6001：软起动斜坡累加初始值 */
 #define OUTPUT_RANGE_MAX 0x1771 /* 6001：闭环增益/参数量程上限（closed_loop 增益钳位） */
-#define OUTPUT_TRIGGER_WINDOW 0x36    /* 触发窗口 MR0 */
-#define OUTPUT_FREQUENCY_DIVISOR 0x32 /* 50：频率换算除数 */
-#define TIMER1_MR0_50HZ 0x488         /* TIMER1 显示扫描 MR0（50Hz '2'） */
-#define TIMER1_MR0_60HZ 0x261         /* TIMER1 显示扫描 MR0（60Hz '<'） */
+#define OUTPUT_TRIGGER_WINDOW 0x36        /* 触发窗口 MR0 */
+#define OUTPUT_FREQUENCY_DIVISOR 0x32     /* 50：频率换算除数 */
+#define OUTPUT_PROTECTION_TIME_SCALE 0x32 /* 保护计时换算系数 */
+#define OUTPUT_STABILITY_THRESHOLD 0x32   /* 输出状态稳定计数阈值 */
 
 #define UART3_BAUD_FACTOR_0 0x3BB
 #define UART3_BAUD_FACTOR_3 0x3B6
@@ -19,8 +19,8 @@
 #define UART3_BAUD_FACTOR_6 0x39D
 #define UART3_BAUD_FACTOR_7 0x393
 
-#define CLOSED_LOOP_ACCUMULATOR_MAX 0x5CC60  /* 积分累加钳位上界 */
-#define CLOSED_LOOP_ACCUMULATOR_MIN 0x116520 /* 积分累加钳位下界 */
+#define CLOSED_LOOP_ACCUMULATOR_MAX 0x116520 /* 积分累加钳位上界 */
+#define CLOSED_LOOP_ACCUMULATOR_MIN 0x5CC60  /* 积分累加钳位下界 */
 #define CLOSED_LOOP_MODE2_DIVISOR 0x46       /* 控制模式 2 的除数 */
 
 #define EEPROM_MAGIC_BANK_A 0x55     /* 'U'：银行 A 校验 */

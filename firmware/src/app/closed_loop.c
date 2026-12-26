@@ -5,6 +5,29 @@
 #include "memory/firmware_memory_map.h"
 #include "app/closed_loop.h"
 
+/* PID 分段除数表：range < range_limit 时使用对应除数。
+ * 量程区间依次为 [0,220)、[220,550)、[550,1000)、[1000,1500)、[1500,2000)、
+ * [2000,2500)、[2500,3000)、[3000,4000)、[4000,5000)、[5000,6001)。 */
+typedef struct {
+  uint32_t range_limit;
+  uint32_t divisor;
+} pid_divisor_range_t;
+
+static const pid_divisor_range_t pid_divisor_table[] = {
+    {220, 8},   {550, 15},   {1000, 30},  {1500, 42},  {2000, 55},
+    {2500, 80}, {3000, 100}, {4000, 120}, {5000, 150}, {OUTPUT_RANGE_MAX, 180},
+};
+
+static void apply_pid_divisor(uint32_t range) {
+  uint32_t index;
+  for (index = 0; index < sizeof(pid_divisor_table) / sizeof(pid_divisor_table[0]); index++) {
+    if (range < pid_divisor_table[index].range_limit) {
+      pid_divisor = pid_divisor_table[index].divisor;
+      return;
+    }
+  }
+}
+
 int closed_loop_compute_pid(int setpoint, int feedback, uint32_t coef_a, uint32_t coef_b) {
   volatile uint32_t *p_pid;
   volatile uint32_t *p_pid_out;
@@ -46,139 +69,22 @@ int closed_loop_compute_pid(int setpoint, int feedback, uint32_t coef_a, uint32_
       pid_selected_gain = (uint32_t)parameter_closed_loop_gain_low;
     }
   }
+  /* 按输入量程查表选择 PID 分段除数；量程越大除数越大，调节步进越慢。
+   * 输入量程超过表尾上限时保持原有除数不变。 */
   if (parameter_control_mode == '\0') {
-
-    if (parameter_voltage_range < 0xdc) {
-      pid_divisor = 8;
-    }
-    if ((0xdb < parameter_voltage_range) && (parameter_voltage_range < 0x226)) {
-      pid_divisor = 0xf;
-    }
-    if ((0x225 < parameter_voltage_range) && (parameter_voltage_range < 1000)) {
-      pid_divisor = 0x1e;
-    }
-    if ((999 < parameter_voltage_range) && (parameter_voltage_range < 0x5dc)) {
-      pid_divisor = 0x2a;
-    }
-    if ((0x5db < parameter_voltage_range) && (parameter_voltage_range < 2000)) {
-      pid_divisor = 0x37;
-    }
-    if ((1999 < parameter_voltage_range) && (parameter_voltage_range < 0x9c4)) {
-      pid_divisor = 0x50;
-    }
-    if ((0x9c3 < parameter_voltage_range) && (parameter_voltage_range < 3000)) {
-      pid_divisor = 100;
-    }
-    if ((2999 < parameter_voltage_range) && (parameter_voltage_range < 4000)) {
-      pid_divisor = 0x78;
-    }
-    if ((3999 < parameter_voltage_range) && (parameter_voltage_range < 5000)) {
-      pid_divisor = 0x96;
-    }
-    if ((4999 < parameter_voltage_range) && (parameter_voltage_range < OUTPUT_RANGE_MAX)) {
-      pid_divisor = 0xb4;
-    }
+    apply_pid_divisor(parameter_voltage_range);
     if (pid_active == 1) {
-
-      if (parameter_current_range < 0xdc) {
-        pid_divisor = 8;
-      }
-      if ((0xdb < parameter_current_range) && (parameter_current_range < 0x226)) {
-        pid_divisor = 0xf;
-      }
-      if ((0x225 < parameter_current_range) && (parameter_current_range < 1000)) {
-        pid_divisor = 0x1e;
-      }
-      if ((999 < parameter_current_range) && (parameter_current_range < 0x5dc)) {
-        pid_divisor = 0x2a;
-      }
-      if ((0x5db < parameter_current_range) && (parameter_current_range < 2000)) {
-        pid_divisor = 0x37;
-      }
-      if ((1999 < parameter_current_range) && (parameter_current_range < 0x9c4)) {
-        pid_divisor = 0x50;
-      }
-      if ((0x9c3 < parameter_current_range) && (parameter_current_range < 3000)) {
-        pid_divisor = 100;
-      }
-      if ((2999 < parameter_current_range) && (parameter_current_range < 4000)) {
-        pid_divisor = 0x78;
-      }
-      if ((3999 < parameter_current_range) && (parameter_current_range < 5000)) {
-        pid_divisor = 0x96;
-      }
-      if ((4999 < parameter_current_range) && (parameter_current_range < OUTPUT_RANGE_MAX)) {
-        pid_divisor = 0xb4;
-      }
+      apply_pid_divisor(parameter_current_range);
     }
   }
   if (parameter_control_mode == '\x01') {
-
-    if (parameter_current_range < 0xdc) {
-      pid_divisor = 8;
-    }
-    if ((0xdb < parameter_current_range) && (parameter_current_range < 0x226)) {
-      pid_divisor = 0xf;
-    }
-    if ((0x225 < parameter_current_range) && (parameter_current_range < 1000)) {
-      pid_divisor = 0x1e;
-    }
-    if ((999 < parameter_current_range) && (parameter_current_range < 0x5dc)) {
-      pid_divisor = 0x2a;
-    }
-    if ((0x5db < parameter_current_range) && (parameter_current_range < 2000)) {
-      pid_divisor = 0x37;
-    }
-    if ((1999 < parameter_current_range) && (parameter_current_range < 0x9c4)) {
-      pid_divisor = 0x50;
-    }
-    if ((0x9c3 < parameter_current_range) && (parameter_current_range < 3000)) {
-      pid_divisor = 100;
-    }
-    if ((2999 < parameter_current_range) && (parameter_current_range < 4000)) {
-      pid_divisor = 0x78;
-    }
-    if ((3999 < parameter_current_range) && (parameter_current_range < 5000)) {
-      pid_divisor = 0x96;
-    }
-    if ((4999 < parameter_current_range) && (parameter_current_range < OUTPUT_RANGE_MAX)) {
-      pid_divisor = 0xb4;
-    }
+    apply_pid_divisor(parameter_current_range);
     if (pid_active == 1) {
-      if (parameter_voltage_range < 0xdc) {
-        pid_divisor = 8;
-      }
-      if ((0xdb < parameter_voltage_range) && (parameter_voltage_range < 0x226)) {
-        pid_divisor = 0xf;
-      }
-      if ((0x225 < parameter_voltage_range) && (parameter_voltage_range < 1000)) {
-        pid_divisor = 0x1e;
-      }
-      if ((999 < parameter_voltage_range) && (parameter_voltage_range < 0x5dc)) {
-        pid_divisor = 0x2a;
-      }
-      if ((0x5db < parameter_voltage_range) && (parameter_voltage_range < 2000)) {
-        pid_divisor = 0x37;
-      }
-      if ((1999 < parameter_voltage_range) && (parameter_voltage_range < 0x9c4)) {
-        pid_divisor = 0x50;
-      }
-      if ((0x9c3 < parameter_voltage_range) && (parameter_voltage_range < 3000)) {
-        pid_divisor = 100;
-      }
-      if ((2999 < parameter_voltage_range) && (parameter_voltage_range < 4000)) {
-        pid_divisor = 0x78;
-      }
-      if ((3999 < parameter_voltage_range) && (parameter_voltage_range < 5000)) {
-        pid_divisor = 0x96;
-      }
-      if ((4999 < parameter_voltage_range) && (parameter_voltage_range < OUTPUT_RANGE_MAX)) {
-        pid_divisor = 0xb4;
-      }
+      apply_pid_divisor(parameter_voltage_range);
     }
   }
   if (parameter_control_mode == '\x02') {
-    pid_divisor = 0x46;
+    pid_divisor = CLOSED_LOOP_MODE2_DIVISOR;
   }
   p_pid = &pid_gain_register;
   pid_gain_register = 1;
@@ -194,11 +100,11 @@ int closed_loop_compute_pid(int setpoint, int feedback, uint32_t coef_a, uint32_
       (int32_t)pid_divisor;
   p_pid = &pid_accumulator;
   pid_accumulator = pid_accumulator + *p_pid_out;
-  if ((int32_t)0x116520u < (int32_t)*p_pid) {
-    pid_accumulator = 0x116520u;
+  if ((int32_t)CLOSED_LOOP_ACCUMULATOR_MAX < (int32_t)*p_pid) {
+    pid_accumulator = CLOSED_LOOP_ACCUMULATOR_MAX;
   }
-  if ((int32_t)pid_accumulator < (int32_t)0x5CC60u) {
-    pid_accumulator = 0x5CC60u;
+  if ((int32_t)pid_accumulator < (int32_t)CLOSED_LOOP_ACCUMULATOR_MIN) {
+    pid_accumulator = CLOSED_LOOP_ACCUMULATOR_MIN;
   }
   return pid_accumulator;
 }

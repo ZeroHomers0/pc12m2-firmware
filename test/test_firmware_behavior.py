@@ -72,7 +72,42 @@ def main():
     assert result == struct.unpack("<I", uc.mem_read(addr_accumulator, 4))[0]
     assert 0x5CC60 <= result <= 0x116520
 
-    print("firmware behavior ok: gpio/input/string/language/pid")
+    # PID 分段除数表：覆盖各量程边界，超表尾范围保持原值。
+    boundary_cases = [
+        (0, 8), (219, 8), (220, 15), (549, 15), (550, 30), (999, 30),
+        (1000, 42), (1499, 42), (1500, 55), (1999, 55), (2000, 80),
+        (2499, 80), (2500, 100), (2999, 100), (3000, 120), (3999, 120),
+        (4000, 150), (4999, 150), (5000, 180), (6000, 180),
+    ]
+    addr_divisor = memory["pid_divisor"][2]
+    addr_pid_active = memory["pid_active"][2]
+    for mode, range_symbol, expected_cases in (
+        (0, "parameter_voltage_range", boundary_cases),
+        (1, "parameter_current_range", boundary_cases),
+    ):
+        addr_range = memory[range_symbol][2]
+        for range_value, expected_divisor in expected_cases:
+            uc = fw.load_firmware()
+            uc.mem_write(addr_mode, bytes([mode]))
+            uc.mem_write(addr_pid_active, struct.pack("<I", 0))
+            uc.mem_write(addr_range, struct.pack("<I", range_value))
+            uc.mem_write(addr_divisor, struct.pack("<I", 0))
+            fw.call(uc, "closed_loop_compute_pid", (0, 0, 0, 0))
+            got = struct.unpack("<I", uc.mem_read(addr_divisor, 4))[0]
+            assert got == expected_divisor, (mode, range_value, got, expected_divisor)
+
+    # 模式 2 使用固定除数；超表尾区间保持调用前除数。
+    for mode, pre_divisor, expected_divisor in ((2, 0, 70), (0, 99, 99)):
+        uc = fw.load_firmware()
+        uc.mem_write(addr_mode, bytes([mode]))
+        uc.mem_write(addr_pid_active, struct.pack("<I", 0))
+        uc.mem_write(addr_voltage_range, struct.pack("<I", 6001))
+        uc.mem_write(addr_divisor, struct.pack("<I", pre_divisor))
+        fw.call(uc, "closed_loop_compute_pid", (0, 0, 0, 0))
+        got = struct.unpack("<I", uc.mem_read(addr_divisor, 4))[0]
+        assert got == expected_divisor, (mode, got, expected_divisor)
+
+    print("firmware behavior ok: gpio/input/string/language/pid/pid-range-table")
     return 0
 
 

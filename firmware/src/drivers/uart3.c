@@ -103,7 +103,7 @@ void uart3_rx_timeout_monitor(void) {
     comm_quiet_timer = comm_quiet_timer + 1;
     if (comm_quiet_timer > 0x7530) {
       comm_quiet_timer = 0;
-      output_fault_flags = output_fault_flags | 0x8000;
+      output_fault_flags = output_fault_flags | FAULT_HARDWARE_RESET;
     }
   }
   comm_scan_timer = comm_scan_timer + 1;

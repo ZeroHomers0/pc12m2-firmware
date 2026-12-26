@@ -1,4 +1,4 @@
-/* 12864 LCD 驱动：总线时序、字库渲染、数字格式化与整屏显示。 */
+/* 12864 LCD 文本与数值绘制。 */
 
 #include <stdbool.h>
 #include "common/types.h"
@@ -6,268 +6,17 @@
 #include "bsp/lpc1765_regs.h"
 #include "system/system.h"
 #include "bsp/gpio.h"
+#include "bsp/board_pins.h"
 #include "drivers/lcd.h"
 #include "app/ui_strings.h"
 #include "app/language.h"
+#include "lcd_resources.h"
 
 /* 12864 LCD 字符/字形资源在固定 SRAM 镜像中的地址。 */
 #define LCD_ASCII_MAP_ADDRESS 0x10001546u
 #define LCD_ASCII_FONT_ADDRESS 0x10001306u
 #define LCD_GBK_MAP_ADDRESS 0x100011e8u
 #define LCD_GBK_FONT_ADDRESS 0x10000008u
-
-/* 背光控制线开关（P1.24）。 */
-void lcd_backlight_set(int on) {
-  if (on < 1) {
-    FIO1->CLR = FIO1->CLR | 0x1000000;
-  } else {
-    FIO1->SET = FIO1->SET | 0x1000000;
-  }
-  return;
-}
-
-/* 按位设置 P1.0-7 数据线（DB0-7）。 */
-void lcd_write_data_byte(uint32_t byte_val) {
-  if ((byte_val & 0x80) == 0) {
-    FIO1->CLR = FIO1->CLR | 0x8000;
-  } else {
-    FIO1->SET = FIO1->SET | 0x8000;
-  }
-  if ((byte_val & 0x40) == 0) {
-    FIO1->CLR = FIO1->CLR | 0x4000;
-  } else {
-    FIO1->SET = FIO1->SET | 0x4000;
-  }
-  if ((byte_val & 0x20) == 0) {
-    FIO1->CLR = FIO1->CLR | 0x400;
-  } else {
-    FIO1->SET = FIO1->SET | 0x400;
-  }
-  if ((byte_val & 0x10) == 0) {
-    FIO1->CLR = FIO1->CLR | 0x200;
-  } else {
-    FIO1->SET = FIO1->SET | 0x200;
-  }
-  if ((byte_val & 8) == 0) {
-    FIO1->CLR = FIO1->CLR | 0x100;
-  } else {
-    FIO1->SET = FIO1->SET | 0x100;
-  }
-  if ((byte_val & 4) == 0) {
-    FIO1->CLR = FIO1->CLR | 0x10;
-  } else {
-    FIO1->SET = FIO1->SET | 0x10;
-  }
-  if ((byte_val & 2) == 0) {
-    FIO1->CLR = FIO1->CLR | 2;
-  } else {
-    FIO1->SET = FIO1->SET | 2;
-  }
-  if ((byte_val & 1) == 0) {
-    FIO1->CLR = FIO1->CLR | 1;
-  } else {
-    FIO1->SET = FIO1->SET | 1;
-  }
-  return;
-}
-
-/* 写显示数据（RS=1，P1.27）；invert 非 0 时按位取反发送。 */
-void display_write_data(uint32_t byte_val, int invert) {
-  FIO1->SET = FIO1->SET | 0x8000000;
-  delay_busy_loops(1);
-  if (invert == 0) {
-    lcd_write_data_byte(byte_val);
-  } else {
-    lcd_write_data_byte(byte_val ^ 0xff);
-  }
-  delay_busy_loops(1);
-  FIO1->SET = FIO1->SET | 0x10000000;
-  delay_busy_loops(1);
-  FIO1->CLR = FIO1->CLR | 0x10000000;
-  delay_busy_loops(1);
-  return;
-}
-
-/* 写显示命令（RS=0，P1.27）。 */
-void display_write_command(uint32_t cmd) {
-  FIO1->CLR = FIO1->CLR | 0x8000000;
-  delay_busy_loops(1);
-  lcd_write_data_byte(cmd);
-  delay_busy_loops(1);
-  FIO1->SET = FIO1->SET | 0x10000000;
-  delay_busy_loops(1);
-  FIO1->CLR = FIO1->CLR | 0x10000000;
-  delay_busy_loops(1);
-  return;
-}
-
-/* 清屏：上下半屏各 8 页，每页 64 字节写 0。 */
-void display_clear(void) {
-  uint8_t col;
-  uint8_t page;
-  FIO1->SET = FIO1->SET | 0x4000000;
-  FIO1->CLR = FIO1->CLR | 0x2000000;
-  delay_busy_loops(10);
-  display_write_command(0xc0);
-  for (page = 0; page < 8; page = page + 1) {
-    display_write_command(page + 0xb8);
-    for (col = 0; col < 0x40; col = col + 1) {
-      display_write_data(0, 0);
-    }
-  }
-  FIO1->CLR = FIO1->CLR | 0x4000000;
-  FIO1->SET = FIO1->SET | 0x2000000;
-  delay_busy_loops(10);
-  display_write_command(0xc0);
-  for (page = 0; page < 8; page = page + 1) {
-    display_write_command(page + 0xb8);
-    for (col = 0; col < 0x40; col = col + 1) {
-      display_write_data(0, 0);
-    }
-  }
-  return;
-}
-
-/* LCD GPIO 初始化：配置 P1 数据/控制引脚并执行上电初始化序列。 */
-void lcd_gpio_init(void) {
-  FIO1->DIR = FIO1->DIR | 0x8000000;
-  FIO1->DIR = FIO1->DIR | 0x10000000;
-  FIO1->DIR = FIO1->DIR | 0x4000000;
-  FIO1->DIR = FIO1->DIR | 0x2000000;
-  FIO1->DIR = FIO1->DIR | 1;
-  FIO1->DIR = FIO1->DIR | 2;
-  FIO1->DIR = FIO1->DIR | 0x10;
-  FIO1->DIR = FIO1->DIR | 0x100;
-  FIO1->DIR = FIO1->DIR | 0x200;
-  FIO1->DIR = FIO1->DIR | 0x400;
-  FIO1->DIR = FIO1->DIR | 0x4000;
-  FIO1->DIR = FIO1->DIR | 0x8000;
-  FIO1->DIR = FIO1->DIR | 0x1000000;
-  FIO1->CLR = FIO1->CLR | 0x1000000;
-  FIO1->CLR = FIO1->CLR | 0x8000000;
-  delay_busy_loops(1);
-  FIO1->CLR = FIO1->CLR | 0x10000000;
-  delay_busy_loops(1);
-  FIO1->SET = FIO1->SET | 0x4000000;
-  FIO1->CLR = FIO1->CLR | 0x2000000;
-  delay_busy_loops(1);
-  display_write_command(0xc0);
-  display_write_command(0x3f);
-  delay_busy_loops(1);
-  FIO1->CLR = FIO1->CLR | 0x4000000;
-  FIO1->SET = FIO1->SET | 0x2000000;
-  delay_busy_loops(1);
-  display_write_command(0xc0);
-  display_write_command(0x3f);
-  delay_busy_loops(1);
-  display_clear();
-  return;
-}
-
-/* 菜单扩展 16x16 宋体点阵（补/偿/面/远/同/步/瞬/解/均/选/持）。 */
-static const uint8_t menu_gbk_glyphs[11][32] = {
-    {0x00, 0x08, 0x08, 0x89, 0xca, 0x28, 0x98, 0x00, 0x00, 0xff, 0x20,
-     0x40, 0x80, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01, 0x00, 0xff, 0x01,
-     0x06, 0x00, 0x00, 0xff, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00},
-    {0x00, 0x80, 0x60, 0xf8, 0x47, 0x30, 0x12, 0x94, 0x90, 0x9f, 0x90,
-     0x94, 0x12, 0x50, 0x30, 0x00, 0x01, 0x00, 0x00, 0xff, 0x00, 0x44,
-     0xe4, 0x54, 0x4c, 0x44, 0x44, 0x54, 0x64, 0xc4, 0x00, 0x00},
-    {0x02, 0x02, 0xe2, 0x22, 0x22, 0xf2, 0x2e, 0x22, 0x22, 0xe2, 0x22,
-     0x22, 0xe2, 0x02, 0x02, 0x00, 0x00, 0x00, 0xff, 0x40, 0x40, 0x7f,
-     0x49, 0x49, 0x49, 0x7f, 0x40, 0x40, 0xff, 0x00, 0x00, 0x00},
-    {0x40, 0x40, 0x42, 0xcc, 0x00, 0x20, 0x22, 0xe2, 0x22, 0x22, 0xe2,
-     0x22, 0x22, 0x20, 0x00, 0x00, 0x00, 0x80, 0x40, 0x3f, 0x40, 0xa0,
-     0x98, 0x87, 0x80, 0x80, 0x9f, 0xa0, 0xa0, 0xbc, 0x80, 0x00},
-    {0x00, 0x00, 0xfe, 0x02, 0x12, 0x92, 0x92, 0x92, 0x92, 0x92, 0x92,
-     0x12, 0x02, 0xfe, 0x00, 0x00, 0x00, 0x00, 0xff, 0x00, 0x00, 0x1f,
-     0x08, 0x08, 0x08, 0x08, 0x1f, 0x40, 0x80, 0x7f, 0x00, 0x00},
-    {0x40, 0x40, 0x40, 0x7c, 0x40, 0x40, 0x40, 0xff, 0x44, 0x44, 0x44,
-     0x44, 0x44, 0x40, 0x40, 0x00, 0x80, 0x90, 0x88, 0x46, 0x40, 0x40,
-     0x20, 0x2f, 0x10, 0x10, 0x08, 0x04, 0x02, 0x00, 0x00, 0x00},
-    {0xfc, 0x24, 0x24, 0xfc, 0x80, 0x62, 0xaa, 0x32, 0x22, 0x26, 0x29,
-     0x21, 0xb1, 0x2d, 0x60, 0x00, 0x3f, 0x11, 0x11, 0x3f, 0x88, 0x44,
-     0x2b, 0x12, 0x0e, 0x00, 0x1a, 0x12, 0xff, 0x12, 0x12, 0x00},
-    {0x20, 0x10, 0xec, 0x27, 0xf4, 0x2c, 0xe0, 0x00, 0x22, 0x92, 0x0e,
-     0xd2, 0x22, 0x1e, 0x00, 0x00, 0x80, 0x60, 0x1f, 0x09, 0x3f, 0x89,
-     0xff, 0x00, 0x0a, 0x09, 0x09, 0xff, 0x09, 0x09, 0x08, 0x00},
-    {0x20, 0x20, 0x20, 0xff, 0x20, 0x20, 0x20, 0x10, 0x4c, 0x8b, 0x08,
-     0x08, 0x08, 0xf8, 0x00, 0x00, 0x10, 0x30, 0x10, 0x0f, 0x08, 0x08,
-     0x00, 0x10, 0x10, 0x09, 0x44, 0x82, 0x40, 0x3f, 0x00, 0x00},
-    {0x40, 0x40, 0x42, 0xcc, 0x00, 0x50, 0x4e, 0xc8, 0x48, 0x7f, 0xc8,
-     0x48, 0x48, 0x40, 0x00, 0x00, 0x00, 0x40, 0x20, 0x1f, 0x20, 0x50,
-     0x4c, 0x43, 0x40, 0x40, 0x4f, 0x50, 0x50, 0x5c, 0x40, 0x00},
-    {0x10, 0x10, 0x10, 0xff, 0x10, 0x10, 0x40, 0x48, 0x48, 0x48, 0x7f,
-     0x48, 0xc8, 0x48, 0x40, 0x00, 0x04, 0x44, 0x82, 0x7f, 0x01, 0x00,
-     0x02, 0x02, 0x0a, 0x12, 0x42, 0x82, 0x7f, 0x02, 0x02, 0x00},
-};
-
-static const unsigned char ext_char8_x[0x10] = {
-    0x08, 0x30, 0xC0, 0x00, 0xC0, 0x30, 0x08, 0x00, 0x20, 0x18, 0x06, 0x01, 0x06, 0x18, 0x20, 0x00,
-};
-
-/* 英文界面补充 8x8 字形（/、G、J、K、L、Q、Y）；O 复用数字 0，X 使用扩展点阵。 */
-static const unsigned char ext_char8_map[] = "/GJKLQY";
-static const unsigned char ext_char8_font[][0x10] = {
-    {0x00, 0x00, 0x00, 0x80, 0x60, 0x10, 0x08, 0x00, 0x00, 0x0c, 0x03, 0x00, 0x00, 0x00, 0x00,
-     0x00},
-    {0xf0, 0x18, 0x08, 0x08, 0x18, 0x10, 0x00, 0x00, 0x1f, 0x30, 0x20, 0x21, 0x31, 0x1f, 0x00,
-     0x00},
-    {0x00, 0x08, 0x08, 0xf8, 0x08, 0x08, 0x00, 0x00, 0x18, 0x20, 0x20, 0x1f, 0x00, 0x00, 0x00,
-     0x00},
-    {0xf8, 0xc0, 0x20, 0x30, 0x18, 0x08, 0x00, 0x00, 0x3f, 0x20, 0x01, 0x02, 0x2c, 0x30, 0x20,
-     0x00},
-    {0xf8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x3f, 0x20, 0x20, 0x20, 0x20, 0x30, 0x00,
-     0x00},
-    {0xf0, 0x18, 0x08, 0x08, 0x18, 0xf0, 0x00, 0x00, 0x1f, 0x30, 0x20, 0x24, 0x18, 0x3f, 0x20,
-     0x00},
-    {0x08, 0x18, 0x60, 0x80, 0x68, 0x18, 0x08, 0x00, 0x00, 0x00, 0x20, 0x3f, 0x20, 0x00, 0x00,
-     0x00},
-};
-
-/* 语言选择页新增汉字：语、言、择、文（选已在主菜单字形表中）。 */
-static const uint16_t language_gbk_codes[] = {0xd3ef, 0xd1d4, 0xd4f1, 0xcec4};
-static const uint8_t language_gbk_glyphs[][0x20] = {
-    {0x42, 0xcc, 0x00, 0x00, 0x82, 0x92, 0x92, 0xf2, 0x9e, 0x92, 0x92,
-     0xf2, 0x82, 0x80, 0x00, 0x00, 0x00, 0x7f, 0x20, 0x10, 0x00, 0xfc,
-     0x44, 0x44, 0x44, 0x44, 0x44, 0xfc, 0x00, 0x00, 0x00, 0x00},
-    {0x04, 0x24, 0x24, 0x24, 0x24, 0x25, 0x26, 0x24, 0x24, 0x24, 0x24,
-     0x24, 0x04, 0x04, 0x00, 0x00, 0x00, 0xf9, 0x49, 0x49, 0x49, 0x49,
-     0x49, 0x49, 0x49, 0x49, 0x49, 0xf9, 0x00, 0x00, 0x00, 0x00},
-    {0x10, 0xff, 0x10, 0x00, 0x82, 0x86, 0x4a, 0x52, 0xa2, 0x52, 0x4a,
-     0x86, 0x80, 0x80, 0x00, 0x00, 0x82, 0x7f, 0x01, 0x00, 0x10, 0x12,
-     0x12, 0x12, 0xff, 0x12, 0x12, 0x12, 0x10, 0x00, 0x00, 0x00},
-    {0x08, 0x08, 0x38, 0xc8, 0x08, 0x09, 0x0e, 0x08, 0x08, 0xc8, 0x38,
-     0x08, 0x08, 0x08, 0x00, 0x00, 0x80, 0x40, 0x40, 0x20, 0x11, 0x0a,
-     0x04, 0x0a, 0x11, 0x20, 0x40, 0x40, 0x80, 0x80, 0x00, 0x00},
-};
-
-/* α 与紧凑下标 min/max 的扩展 8x8 点阵。 */
-static const uint8_t menu_ascii_codes[] = {0x6d, 0x69, 0x6e, 0x61, 0x78, 0x80,
-                                           0x81, 0x82, 0x83, 0x84, 0x85};
-static const uint8_t menu_ascii_glyphs[11][16] = {
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x7c, 0x08, 0x7c, 0x08, 0x7c, 0x00, 0x00,
-     0x00},
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x50, 0x74, 0x40, 0x00, 0x00, 0x00,
-     0x00},
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x78, 0x08, 0x08, 0x08, 0x70, 0x00, 0x00,
-     0x00},
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x54, 0x54, 0x54, 0x78, 0x00, 0x00,
-     0x00},
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x48, 0x30, 0x00, 0x30, 0x48, 0x00, 0x00,
-     0x00},
-    {0xe0, 0xf8, 0xfc, 0x1e, 0x03, 0x01, 0x01, 0x02, 0x07, 0x1f, 0x7f, 0x70, 0xc0, 0x80, 0x80,
-     0xc0},
-    {0x06, 0x38, 0xf0, 0xfe, 0x7e, 0x02, 0x00, 0x00, 0x70, 0x3e, 0x1f, 0x3f, 0xe0, 0xc0, 0x60,
-     0x00},
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x7c, 0x08, 0x7c, 0x08, 0x7c, 0x00, 0x50,
-     0x74},
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x78, 0x08, 0x08, 0x08, 0x70,
-     0x00},
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x7c, 0x08, 0x7c, 0x08, 0x7c, 0x20, 0x54,
-     0x54},
-    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x54, 0x78, 0x48, 0x30, 0x00, 0x30, 0x48,
-     0x00},
-};
 
 /* 绘制 8x8 半角字符/ASCII 字模；支持扩展 X 与紧凑下标字形。 */
 void display_draw_char8(uint32_t ch, char row, uint32_t col, uint32_t invert) {
@@ -306,11 +55,11 @@ void display_draw_char8(uint32_t ch, char row, uint32_t col, uint32_t invert) {
   }
 glyph8_found:
   if ((int)col < 8) {
-    FIO1->CLR = FIO1->CLR | 0x4000000;
-    FIO1->SET = FIO1->SET | 0x2000000;
+    FIO1->CLR = FIO1->CLR | LCD_FIO1_CS1_MASK;
+    FIO1->SET = FIO1->SET | LCD_FIO1_CS2_MASK;
   } else {
-    FIO1->SET = FIO1->SET | 0x4000000;
-    FIO1->CLR = FIO1->CLR | 0x2000000;
+    FIO1->SET = FIO1->SET | LCD_FIO1_CS1_MASK;
+    FIO1->CLR = FIO1->CLR | LCD_FIO1_CS2_MASK;
     col = col - 8 & 0xff;
   }
   delay_busy_loops(10);
@@ -342,11 +91,11 @@ static void display_draw_char16_odd(uint32_t gbase, uint32_t tbl_idx, char row, 
       chip = (pixel_col < 0x40U) ? 0U : 1U;
       if (chip != active_chip) {
         if (chip == 0U) {
-          FIO1->CLR = FIO1->CLR | 0x4000000;
-          FIO1->SET = FIO1->SET | 0x2000000;
+          FIO1->CLR = FIO1->CLR | LCD_FIO1_CS1_MASK;
+          FIO1->SET = FIO1->SET | LCD_FIO1_CS2_MASK;
         } else {
-          FIO1->SET = FIO1->SET | 0x4000000;
-          FIO1->CLR = FIO1->CLR | 0x2000000;
+          FIO1->SET = FIO1->SET | LCD_FIO1_CS1_MASK;
+          FIO1->CLR = FIO1->CLR | LCD_FIO1_CS2_MASK;
         }
         delay_busy_loops(10);
         display_write_command(0xc0);
@@ -404,11 +153,11 @@ static void display_draw_char16_at(uint32_t gb_hi, uint32_t gb_lo, char row, int
     return;
   }
   if (col2 < 4) {
-    FIO1->CLR = FIO1->CLR | 0x4000000;
-    FIO1->SET = FIO1->SET | 0x2000000;
+    FIO1->CLR = FIO1->CLR | LCD_FIO1_CS1_MASK;
+    FIO1->SET = FIO1->SET | LCD_FIO1_CS2_MASK;
   } else {
-    FIO1->SET = FIO1->SET | 0x4000000;
-    FIO1->CLR = FIO1->CLR | 0x2000000;
+    FIO1->SET = FIO1->SET | LCD_FIO1_CS1_MASK;
+    FIO1->CLR = FIO1->CLR | LCD_FIO1_CS2_MASK;
     col2 = col2 - 4 & 0xff;
   }
   delay_busy_loops(10);
@@ -476,55 +225,27 @@ void display_draw_string(int str_addr, uint32_t row, uint32_t col, uint32_t inve
 
 /* 绘制单个数字 0..9。 */
 void display_draw_digit(uint32_t digit, uint32_t row, uint32_t col, uint32_t invert) {
-  switch (digit) {
-  case 0:
-    display_draw_char8(0x30, row, col, invert);
-    break;
-  case 1:
-    display_draw_char8(0x31, row, col, invert);
-    break;
-  case 2:
-    display_draw_char8(0x32, row, col, invert);
-    break;
-  case 3:
-    display_draw_char8(0x33, row, col, invert);
-    break;
-  case 4:
-    display_draw_char8(0x34, row, col, invert);
-    break;
-  case 5:
-    display_draw_char8(0x35, row, col, invert);
-    break;
-  case 6:
-    display_draw_char8(0x36, row, col, invert);
-    break;
-  case 7:
-    display_draw_char8(0x37, row, col, invert);
-    break;
-  case 8:
-    display_draw_char8(0x38, row, col, invert);
-    break;
-  case 9:
-    display_draw_char8(0x39, row, col, invert);
+  if (digit > 9) {
+    return;
   }
-  return;
+  display_draw_char8('0' + digit, row, col, invert);
 }
 
 /* 绘制 3 位十进制数（高位不足补空格）。 */
 void display_draw_number3(int val, uint32_t row, int col, uint32_t invert) {
   if (val < 100) {
-    display_draw_char8(0x20, row, col, invert);
+    display_draw_char8(' ', row, col, invert);
   } else {
     display_draw_digit(val / 100 & 0xff, row, col, invert);
   }
   if (val < 10) {
-    display_draw_char8(0x20, row, col + 1U & 0xff, invert);
+    display_draw_char8(' ', row, col + 1U & 0xff, invert);
   } else {
     display_draw_digit((val / 10) % 10 & 0xff, row, col + 1U & 0xff, invert);
   }
   display_draw_digit(val % 10 & 0xff, row, col + 2U & 0xff, invert);
   if (col == 0xb && ui_language_get() == UI_LANGUAGE_ENGLISH) {
-    display_draw_char8(0x20, row, 0xe, invert);
+    display_draw_char8(' ', row, 0xe, invert);
   }
   return;
 }
@@ -532,17 +253,17 @@ void display_draw_number3(int val, uint32_t row, int col, uint32_t invert) {
 /* 绘制 4 位无符号十进制数。 */
 void display_draw_uint4(uint32_t val, uint32_t row, int col, uint32_t invert) {
   if (val < 1000) {
-    display_draw_char8(0x20, row, col, invert);
+    display_draw_char8(' ', row, col, invert);
   } else {
     display_draw_digit(val / 1000 & 0xff, row, col, invert);
   }
   if (val < 100) {
-    display_draw_char8(0x20, row, col + 1U & 0xff, invert);
+    display_draw_char8(' ', row, col + 1U & 0xff, invert);
   } else {
     display_draw_digit((val / 100) % 10, row, col + 1U & 0xff, invert);
   }
   if (val < 10) {
-    display_draw_char8(0x20, row, col + 2U & 0xff, invert);
+    display_draw_char8(' ', row, col + 2U & 0xff, invert);
   } else {
     display_draw_digit((val / 10) % 10, row, col + 2U & 0xff, invert);
   }
@@ -553,22 +274,22 @@ void display_draw_uint4(uint32_t val, uint32_t row, int col, uint32_t invert) {
 /* 绘制 5 位无符号十进制数。 */
 void display_draw_uint5(uint32_t val, uint32_t row, int col, uint32_t invert) {
   if (val < 10000) {
-    display_draw_char8(0x20, row, col, invert);
+    display_draw_char8(' ', row, col, invert);
   } else {
     display_draw_digit(val / 10000 & 0xff, row, col, invert);
   }
   if (val < 1000) {
-    display_draw_char8(0x20, row, col + 1U & 0xff, invert);
+    display_draw_char8(' ', row, col + 1U & 0xff, invert);
   } else {
     display_draw_digit((val / 1000) % 10, row, col + 1U & 0xff, invert);
   }
   if (val < 100) {
-    display_draw_char8(0x20, row, col + 2U & 0xff, invert);
+    display_draw_char8(' ', row, col + 2U & 0xff, invert);
   } else {
     display_draw_digit((val / 100) % 10, row, col + 2U & 0xff, invert);
   }
   if (val < 10) {
-    display_draw_char8(0x20, row, col + 3U & 0xff, invert);
+    display_draw_char8(' ', row, col + 3U & 0xff, invert);
   } else {
     display_draw_digit((val / 10) % 10, row, col + 3U & 0xff, invert);
   }
@@ -581,25 +302,25 @@ void display_draw_uint6(uint32_t val, uint32_t row, int col, uint32_t invert) {
   if (0x186A0u - 1 < val) {
     display_draw_digit(val / 0x186A0u & 0xff, row, col, invert);
   } else {
-    display_draw_char8(0x20, row, col, invert);
+    display_draw_char8(' ', row, col, invert);
   }
   if (val < 10000) {
-    display_draw_char8(0x20, row, col + 1U & 0xff, invert);
+    display_draw_char8(' ', row, col + 1U & 0xff, invert);
   } else {
     display_draw_digit((val / 10000) % 10, row, col + 1U & 0xff, invert);
   }
   if (val < 1000) {
-    display_draw_char8(0x20, row, col + 2U & 0xff, invert);
+    display_draw_char8(' ', row, col + 2U & 0xff, invert);
   } else {
     display_draw_digit((val / 1000) % 10, row, col + 2U & 0xff, invert);
   }
   if (val < 100) {
-    display_draw_char8(0x20, row, col + 3U & 0xff, invert);
+    display_draw_char8(' ', row, col + 3U & 0xff, invert);
   } else {
     display_draw_digit((val / 100) % 10, row, col + 3U & 0xff, invert);
   }
   if (val < 10) {
-    display_draw_char8(0x20, row, col + 4U & 0xff, invert);
+    display_draw_char8(' ', row, col + 4U & 0xff, invert);
   } else {
     display_draw_digit((val / 10) % 10, row, col + 4U & 0xff, invert);
   }
@@ -612,10 +333,10 @@ void display_draw_signed_angle(int angle, uint32_t row, int col, uint32_t invert
   uint32_t mag;
 
   if (angle < 100) {
-    display_draw_char8(0x2d, row, col, invert);
+    display_draw_char8('-', row, col, invert);
     mag = 100U - angle & 0xff;
     if (mag < 10) {
-      display_draw_char8(0x20, row, col + 1U & 0xff, invert);
+      display_draw_char8(' ', row, col + 1U & 0xff, invert);
     } else {
       display_draw_digit((mag / 10) % 10, row, col + 1U & 0xff, invert);
     }
@@ -623,19 +344,19 @@ void display_draw_signed_angle(int angle, uint32_t row, int col, uint32_t invert
   } else {
     mag = angle - 100U & 0xff;
     if (mag == 0) {
-      display_draw_char8(0x20, row, col, invert);
+      display_draw_char8(' ', row, col, invert);
     } else {
-      display_draw_char8(0x2b, row, col, invert);
+      display_draw_char8('+', row, col, invert);
     }
     if (mag < 10) {
-      display_draw_char8(0x20, row, col + 1U & 0xff, invert);
+      display_draw_char8(' ', row, col + 1U & 0xff, invert);
     } else {
       display_draw_digit((mag / 10) % 10, row, col + 1U & 0xff, invert);
     }
     display_draw_digit(mag % 10, row, col + 2U & 0xff, invert);
   }
   if (col == 0xb && ui_language_get() == UI_LANGUAGE_ENGLISH) {
-    display_draw_char8(0x20, row, 0xe, invert);
+    display_draw_char8(' ', row, 0xe, invert);
   }
   return;
 }
@@ -643,15 +364,15 @@ void display_draw_signed_angle(int angle, uint32_t row, int col, uint32_t invert
 /* 绘制带符号偏移量（中心 0x148=328）。 */
 void display_draw_offset(uint32_t offset, uint32_t row, int col, uint32_t invert) {
   if (offset < 0x148) {
-    display_draw_char8(0x2b, row, col, invert);
+    display_draw_char8('+', row, col, invert);
     offset = 0x148 - offset;
     if (offset < 100) {
-      display_draw_char8(0x20, row, col + 1U & 0xff, invert);
+      display_draw_char8(' ', row, col + 1U & 0xff, invert);
     } else {
       display_draw_digit(offset / 100 & 0xff, row, col + 1U & 0xff, invert);
     }
     if (offset < 10) {
-      display_draw_char8(0x20, row, col + 2U & 0xff, invert);
+      display_draw_char8(' ', row, col + 2U & 0xff, invert);
     } else {
       display_draw_digit((offset / 10) % 10, row, col + 2U & 0xff, invert);
     }
@@ -659,17 +380,17 @@ void display_draw_offset(uint32_t offset, uint32_t row, int col, uint32_t invert
   } else {
     offset = offset - 0x148;
     if (offset == 0) {
-      display_draw_char8(0x20, row, col, invert);
+      display_draw_char8(' ', row, col, invert);
     } else {
-      display_draw_char8(0x2d, row, col, invert);
+      display_draw_char8('-', row, col, invert);
     }
     if (offset < 100) {
-      display_draw_char8(0x20, row, col + 1U & 0xff, invert);
+      display_draw_char8(' ', row, col + 1U & 0xff, invert);
     } else {
       display_draw_digit(offset / 100 & 0xff, row, col + 1U & 0xff, invert);
     }
     if (offset < 10) {
-      display_draw_char8(0x20, row, col + 2U & 0xff, invert);
+      display_draw_char8(' ', row, col + 2U & 0xff, invert);
     } else {
       display_draw_digit((offset / 10) % 10, row, col + 2U & 0xff, invert);
     }
@@ -681,7 +402,7 @@ void display_draw_offset(uint32_t offset, uint32_t row, int col, uint32_t invert
 /* 绘制 2 位十进制数。 */
 void display_draw_uint2(uint32_t val, uint32_t row, int col, uint32_t invert) {
   if (val < 10) {
-    display_draw_char8(0x20, row, col, invert);
+    display_draw_char8(' ', row, col, invert);
   } else {
     display_draw_digit(val / 10 & 0xff, row, col, invert);
   }
@@ -692,17 +413,17 @@ void display_draw_uint2(uint32_t val, uint32_t row, int col, uint32_t invert) {
 /* 绘制 4 位整数 + 1 位小数。 */
 void display_draw_fixed_1dec(uint32_t val, uint32_t row, int col, uint32_t invert) {
   if (val < 1000) {
-    display_draw_char8(0x20, row, col, invert);
+    display_draw_char8(' ', row, col, invert);
   } else {
     display_draw_digit(val / 1000 & 0xff, row, col, invert);
   }
   if (val < 100) {
-    display_draw_char8(0x20, row, col + 1U & 0xff, invert);
+    display_draw_char8(' ', row, col + 1U & 0xff, invert);
   } else {
     display_draw_digit((val / 100) % 10, row, col + 1U & 0xff, invert);
   }
   display_draw_digit((val / 10) % 10, row, col + 2U & 0xff, invert);
-  display_draw_char8(0x2e, row, col + 3U & 0xff, invert);
+  display_draw_char8('.', row, col + 3U & 0xff, invert);
   display_draw_digit(val % 10, row, col + 4U & 0xff, invert);
   return;
 }
@@ -710,12 +431,12 @@ void display_draw_fixed_1dec(uint32_t val, uint32_t row, int col, uint32_t inver
 /* 绘制 2 位整数 + 1 位小数。 */
 void display_draw_decimal1(uint32_t val, uint32_t row, int col, uint32_t invert) {
   if (val < 100) {
-    display_draw_char8(0x20, row, col, invert);
+    display_draw_char8(' ', row, col, invert);
   } else {
     display_draw_digit(val / 100 & 0xff, row, col, invert);
   }
   display_draw_digit((val / 10) % 10, row, col + 1U & 0xff, invert);
-  display_draw_char8(0x2e, row, col + 2U & 0xff, invert);
+  display_draw_char8('.', row, col + 2U & 0xff, invert);
   display_draw_digit(val % 10, row, col + 3U & 0xff, invert);
   return;
 }

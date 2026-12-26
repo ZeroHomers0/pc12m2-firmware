@@ -7,6 +7,18 @@
 #include "bsp/gpio.h"
 #include "app/closed_loop.h"
 #include "app/output_stage.h"
+#include "app/output_internal.h"
+
+/* 输出级内部控制常量。 */
+enum {
+  OUTPUT_RAMP_DIVISOR_SPAN = 15,       /* 量程到斜坡除数的换算跨度 */
+  OUTPUT_ALARM_TIMER_LIMIT = 1500,     /* 报警标志判定计数阈值 */
+  OUTPUT_RAMP_TARGET_SCALE_X100 = 760, /* 电流差到斜坡目标的比例（×100） */
+  OUTPUT_RAMP_TARGET_OFFSET = 3805,    /* 斜坡目标基础偏移量 */
+  OUTPUT_SOFT_START_TIMER_MAX = 6000,  /* 软起动斜坡计时上限 */
+  OUTPUT_FEEDBACK_LOSS_TICKS = 100,    /* 反馈丢失判定计数阈值 */
+  OUTPUT_RAMP_PRESET_INDEX = 250       /* 启停预设斜坡表索引 */
+};
 
 /* Cortex-M3 UDIV 除零返回 0；参数为 0 时按 0 处理，避免运行期异常。 */
 static inline uint32_t udiv_safe(uint32_t n, uint32_t d) {
@@ -28,87 +40,38 @@ void output_stage(void) {
   }
   startup_count = 0;
   /* 软起/软停角度由相角参数换算（0xB4 对应 180°）。 */
-  soft_start_angle = 0xb4 - parameter_start_phase;
+  soft_start_angle = OUTPUT_ANGLE_FULL_DEG - parameter_start_phase;
   if (soft_start_angle == 0) {
     soft_start_angle = 1;
   }
-  soft_stop_angle = 0xb4 - parameter_phase_limit;
+  soft_stop_angle = OUTPUT_ANGLE_FULL_DEG - parameter_phase_limit;
 
   /* 停机状态下刷新控制模式对应的增益上限与模式 2 比例。 */
   if (run_config_flag == 0) {
     alarm_flag = 0;
     if (parameter_control_mode == 0) {
-      output_gain_limit = parameter_current_range / 0xf;
+      output_gain_limit = parameter_current_range / OUTPUT_RAMP_DIVISOR_SPAN;
     }
     /* 控制方式 1：电流闭环路径。 */
     if (parameter_control_mode == 1) {
-      output_gain_limit = parameter_voltage_range / 0xf;
+      output_gain_limit = parameter_voltage_range / OUTPUT_RAMP_DIVISOR_SPAN;
     }
     /* 控制方式 2：开环固定比例路径。 */
     if (parameter_control_mode == 2) {
       mode2_scale = udiv_safe(parameter_current_limit * 1000, parameter_current_range);
-      output_gain_limit = parameter_current_range / 0xf;
+      output_gain_limit = parameter_current_range / OUTPUT_RAMP_DIVISOR_SPAN;
     }
   }
 
   /* 运行状态且给定有效时执行保护检测与闭环动作。 */
   if (run_config_flag == 1 && adc_reference_output >= 10) {
 
-    /* 过压保护：超过阈值并持续 50 × 时间参数拍后置位 bit4。 */
-    if (parameter_overvoltage_limit != 0 && adc_voltage_output > parameter_overvoltage_limit) {
-      ov_count_1 += 1;
-      if (ov_count_1 > 50 * parameter_overvoltage_time) {
-        ov_count_1 = 0;
-        output_fault_flags |= 0x10;
-      }
-    } else {
-      ov_count_1 = 0;
-    }
-
-    /* 欠压保护：低于阈值并持续 50 × 时间参数拍后置位 bit5。 */
-    if (parameter_undervoltage_limit != 0 && adc_voltage_output < parameter_undervoltage_limit) {
-      ov_count_2 += 1;
-      if (ov_count_2 > 50 * parameter_undervoltage_time) {
-        ov_count_2 = 0;
-        output_fault_flags |= 0x20;
-      }
-    } else {
-      ov_count_2 = 0;
-    }
-
-    /* IF 过流/严重过流分级保护：按 1.5/2/2.5/3/3.5 倍阈值缩短延时。 */
-    if (parameter_if_overload_limit != 0) {
-      ov_count_3 += 1;
-      if (adc_field_output < parameter_if_overload_limit) {
-        ov_count_3 = 0;
-      }
-      if (adc_field_output >= parameter_if_overload_limit &&
-          ov_count_3 > 50 * parameter_if_overload_time) {
-        output_fault_flags |= 0x8;
-      }
-      if (15 * parameter_if_overload_limit / 10 < adc_field_output &&
-          ov_count_3 > 20 * parameter_if_overload_time) {
-        output_fault_flags |= 0x8;
-      }
-      if (2 * parameter_if_overload_limit < adc_field_output &&
-          ov_count_3 > 10 * parameter_if_overload_time) {
-        output_fault_flags |= 0x8;
-      }
-      if (25 * parameter_if_overload_limit / 10 < adc_field_output &&
-          ov_count_3 > 5 * parameter_if_overload_time) {
-        output_fault_flags |= 0x200;
-      }
-      if (3 * parameter_if_overload_limit < adc_field_output &&
-          ov_count_3 > 2 * parameter_if_overload_time) {
-        output_fault_flags |= 0x200;
-      }
-      if (35 * parameter_if_overload_limit / 10 < adc_field_output && ov_count_3 > 1) {
-        output_fault_flags |= 0x200;
-      }
-    }
+    output_check_overvoltage();
+    output_check_undervoltage();
+    output_check_phase_imbalance();
 
     alarm_timer += 1;
-    if (alarm_timer > 0x5dc) {
+    if (alarm_timer > OUTPUT_ALARM_TIMER_LIMIT) {
       alarm_timer = 0;
       alarm_flag = 1;
     }
@@ -126,14 +89,15 @@ void output_stage(void) {
         pid_error_previous = 0;
         pid_watchdog = 0;
         startup_state = 0;
-        startup_timer = 0x1771;
+        startup_timer = OUTPUT_SOFT_START_INITIAL;
       }
 
       if (output_state == 4) {
         output_target_aux = adc_reference_output;
-        trigger_step = udiv_safe(
-            (OUTPUT_TRIGGER_PERIOD - soft_start_angle * OUTPUT_ANGLE_SCALE_X100 / 100) / 50,
-            parameter_soft_start_time);
+        trigger_step =
+            udiv_safe((OUTPUT_TRIGGER_PERIOD - soft_start_angle * OUTPUT_ANGLE_SCALE_X100 / 100) /
+                          OUTPUT_FREQUENCY_DIVISOR,
+                      parameter_soft_start_time);
         trigger_accum += trigger_step;
         if (ramp_phase == 0) {
           trigger_angle = soft_start_angle * OUTPUT_ANGLE_SCALE_X100 / 100 + trigger_accum;
@@ -149,7 +113,8 @@ void output_stage(void) {
         pid_error = 0;
         pid_error_previous = 0;
 
-        if (output_target_aux * 0x2f8 / 100 + 0xedd < trigger_angle) {
+        if (output_target_aux * OUTPUT_RAMP_TARGET_SCALE_X100 / 100 + OUTPUT_RAMP_TARGET_OFFSET <
+            trigger_angle) {
           output_state = 5;
         }
 
@@ -172,7 +137,7 @@ void output_stage(void) {
           output_frequency = 0;
         } else {
           output_frequency += 1;
-          if (output_frequency > 50) {
+          if (output_frequency > OUTPUT_STABILITY_THRESHOLD) {
             output_frequency = 0;
             pid_state = 2;
             adc_voltage_output_scaled = adc_voltage_output_scaled;
@@ -196,8 +161,8 @@ void output_stage(void) {
             parameter_current_range >= parameter_current_limit && pid_state == 2) {
           output_amplitude_value = startup_timer;
           startup_timer += 1;
-          if (startup_timer > 0x1770) {
-            startup_timer = 0x1770;
+          if (startup_timer > OUTPUT_SOFT_START_TIMER_MAX) {
+            startup_timer = OUTPUT_SOFT_START_TIMER_MAX;
           }
           adc_voltage_output_scaled = adc_voltage_output_scaled;
           startup_state = 0;
@@ -246,8 +211,8 @@ void output_stage(void) {
 
         if (adc_voltage_output_raw < 5 && alarm_flag == 1 && parameter_feedback_mode == 1) {
           pid_watchdog += 1;
-          if (pid_watchdog > 0x64) {
-            output_fault_flags |= 0x800;
+          if (pid_watchdog > OUTPUT_FEEDBACK_LOSS_TICKS) {
+            output_fault_flags |= FAULT_FEEDBACK_LOSS;
           }
         } else {
           pid_watchdog = 0;
@@ -277,14 +242,15 @@ void output_stage(void) {
         pid_error_previous = 0;
         pid_watchdog = 0;
         startup_state = 0;
-        startup_timer = 0x1771;
+        startup_timer = OUTPUT_SOFT_START_INITIAL;
       }
 
       if (output_state == 4) {
         output_target_aux = adc_reference_output;
-        trigger_step = udiv_safe(
-            (OUTPUT_TRIGGER_PERIOD - soft_start_angle * OUTPUT_ANGLE_SCALE_X100 / 100) / 50,
-            parameter_soft_start_time);
+        trigger_step =
+            udiv_safe((OUTPUT_TRIGGER_PERIOD - soft_start_angle * OUTPUT_ANGLE_SCALE_X100 / 100) /
+                          OUTPUT_FREQUENCY_DIVISOR,
+                      parameter_soft_start_time);
         trigger_accum += trigger_step;
         if (ramp_phase == 0) {
           trigger_angle = soft_start_angle * OUTPUT_ANGLE_SCALE_X100 / 100 + trigger_accum;
@@ -300,7 +266,8 @@ void output_stage(void) {
         pid_error = 0;
         pid_error_previous = 0;
 
-        if (output_target_aux * 0x2f8 / 100 + 0xedd < trigger_angle) {
+        if (output_target_aux * OUTPUT_RAMP_TARGET_SCALE_X100 / 100 + OUTPUT_RAMP_TARGET_OFFSET <
+            trigger_angle) {
           output_state = 5;
         }
 
@@ -323,7 +290,7 @@ void output_stage(void) {
           output_frequency = 0;
         } else {
           output_frequency += 1;
-          if (output_frequency > 50) {
+          if (output_frequency > OUTPUT_STABILITY_THRESHOLD) {
             output_frequency = 0;
             pid_state = 2;
             adc_field_output_scaled = adc_field_output_scaled;
@@ -347,8 +314,8 @@ void output_stage(void) {
             parameter_voltage_range >= parameter_voltage_limit && pid_state == 2) {
           output_amplitude_value = startup_timer;
           startup_timer += 1;
-          if (startup_timer > 0x1770) {
-            startup_timer = 0x1770;
+          if (startup_timer > OUTPUT_SOFT_START_TIMER_MAX) {
+            startup_timer = OUTPUT_SOFT_START_TIMER_MAX;
           }
           adc_field_output_scaled = adc_field_output_scaled;
           startup_state = 0;
@@ -397,8 +364,8 @@ void output_stage(void) {
 
         if (adc_field_output_raw < 5 && alarm_flag == 1 && parameter_feedback_mode == 1) {
           pid_watchdog += 1;
-          if (pid_watchdog > 0x64) {
-            output_fault_flags |= 0x800;
+          if (pid_watchdog > OUTPUT_FEEDBACK_LOSS_TICKS) {
+            output_fault_flags |= FAULT_FEEDBACK_LOSS;
           }
         } else {
           pid_watchdog = 0;
@@ -434,9 +401,10 @@ void output_stage(void) {
         if (parameter_soft_start_time == 0) {
           output_state = 5;
         }
-        trigger_step = udiv_safe(
-            (OUTPUT_TRIGGER_PERIOD - soft_start_angle * OUTPUT_ANGLE_SCALE_X100 / 100) / 50,
-            parameter_soft_start_time);
+        trigger_step =
+            udiv_safe((OUTPUT_TRIGGER_PERIOD - soft_start_angle * OUTPUT_ANGLE_SCALE_X100 / 100) /
+                          OUTPUT_FREQUENCY_DIVISOR,
+                      parameter_soft_start_time);
         trigger_accum += trigger_step;
         if (ramp_phase == 0) {
           trigger_angle = soft_start_angle * OUTPUT_ANGLE_SCALE_X100 / 100 + trigger_accum;
@@ -451,14 +419,16 @@ void output_stage(void) {
           output_setpoint = 10;
         }
 
-        if (output_target_aux * 0x2f8 / 100 + 0xedd < trigger_angle) {
+        if (output_target_aux * OUTPUT_RAMP_TARGET_SCALE_X100 / 100 + OUTPUT_RAMP_TARGET_OFFSET <
+            trigger_angle) {
           output_state = 5;
         }
       }
 
       if (output_state == 5) {
         ramp_state = 0;
-        trigger_angle = output_target_aux * 0x2f8 / 100 + 0xedd;
+        trigger_angle =
+            output_target_aux * OUTPUT_RAMP_TARGET_SCALE_X100 / 100 + OUTPUT_RAMP_TARGET_OFFSET;
         output_setpoint = trigger_angle * 100;
       }
 
@@ -515,7 +485,8 @@ void output_stage(void) {
   }
 
   trigger_step =
-      udiv_safe((OUTPUT_TRIGGER_PERIOD - soft_start_angle * OUTPUT_ANGLE_SCALE_X100 / 100) / 50,
+      udiv_safe((OUTPUT_TRIGGER_PERIOD - soft_start_angle * OUTPUT_ANGLE_SCALE_X100 / 100) /
+                    OUTPUT_FREQUENCY_DIVISOR,
                 parameter_soft_stop_time);
   if (trigger_accum > trigger_step) {
     output_state = 4;
@@ -568,7 +539,7 @@ void output_stage(void) {
 /* 运行/停机预设：根据 run_config_flag 设置输出给定与输出状态。 */
 void output_run_stop_preset(void) {
   if (run_config_flag == 1) {
-    output_setpoint = protocol_work_3[0xfa] * 100;
+    output_setpoint = protocol_work_3[OUTPUT_RAMP_PRESET_INDEX] * 100;
     output_state = 5;
   }
   if (run_config_flag == 0) {
@@ -576,579 +547,6 @@ void output_run_stop_preset(void) {
     output_state = 0;
     bsp_gpio_p0_22_set(0);
     bsp_gpio_p1_22_set(0);
-  }
-  return;
-}
-
-/* EINT1 外部中断：清挂起并记录输入请求（方向 2）。 */
-void EINT1_IRQHandler(void) {
-  SYSTEM_CONTROL->external_interrupt = SYSTEM_CONTROL->external_interrupt | 2;
-  if (input_pending == '\0') {
-    input_pending = 2;
-  }
-  eint1_flag = 1;
-  return;
-}
-
-/* EINT2 外部中断：清挂起并记录输入请求（方向 1）。 */
-void EINT2_IRQHandler(void) {
-  SYSTEM_CONTROL->external_interrupt = SYSTEM_CONTROL->external_interrupt | 4;
-  if (input_pending == '\0') {
-    input_pending = 1;
-  }
-  eint2_flag = 1;
-  return;
-}
-
-/* EINT3 外部中断：清挂起，更新相位/失相保护与 TIMER2 触发参数。 */
-void EINT3_IRQHandler(void) {
-  SYSTEM_CONTROL->external_interrupt = SYSTEM_CONTROL->external_interrupt | 8;
-  if (output_state == 0) {
-    if (input_pending == 1) {
-      mode_byte = 1;
-    }
-    if (input_pending == 2) {
-      mode_byte = 2;
-    }
-    input_pending = 0;
-  }
-  eint3_flag = 1;
-  output_debounce_count = output_debounce_count + 1;
-  if (output_debounce_count >= 10) {
-    output_debounce_count = 0;
-
-    if ((0x60 < phase_counter) && (phase_counter < 0x68)) {
-      frequency_hz_byte = 0x32;
-      hold_count = 0;
-    }
-    if ((0x51 < phase_counter) && (phase_counter < 0x56)) {
-      frequency_hz_byte = 0x3c;
-      hold_count = 0;
-    }
-
-    if (((phase_counter < 0x61) || (phase_counter > 0x67)) && (frequency_hz_byte == 0x32)) {
-      hold_count = hold_count + 1;
-      if (hold_count >= 5) {
-
-        hold_count = 0;
-        frequency_hz_byte = 0;
-        run_config_flag = 0;
-        board_outputs_set_safe();
-        trigger_step = 0;
-        trigger_accum = 0;
-        trigger_angle = 0;
-        output_setpoint = 0;
-        bsp_gpio_p0_22_set(0);
-        bsp_gpio_p1_22_set(0);
-        output_state = 0;
-        ramp_phase = 0;
-        output_fault_flags = output_fault_flags | 0x2000;
-      }
-    }
-
-    if (((phase_counter < 0x52) || (phase_counter > 0x55)) && (frequency_hz_byte == 0x3c)) {
-      hold_count = hold_count + 1;
-      if (hold_count >= 5) {
-
-        hold_count = 0;
-        frequency_hz_byte = 0;
-        run_config_flag = 0;
-        board_outputs_set_safe();
-        trigger_step = 0;
-        trigger_accum = 0;
-        trigger_angle = 0;
-        output_setpoint = 0;
-        bsp_gpio_p0_22_set(0);
-        bsp_gpio_p1_22_set(0);
-        output_state = 0;
-        ramp_phase = 0;
-        output_fault_flags = output_fault_flags | 0x2000;
-      }
-    }
-    phase_counter = 0;
-  }
-
-  if ((output_state <= 1) || (output_state > 7) || (output_fault_flags != 0) ||
-      (frequency_hz_byte < 0x32)) {
-    board_outputs_set_safe();
-  } else {
-
-    TIMER2->TCR = 2;
-    TIMER2->IR = 0xff;
-    if (frequency_hz_byte == 0x32) {
-      output_scale = output_setpoint;
-      output_scale = output_scale * 0x58 / 100;
-      output_scale = output_scale / 100;
-      if (output_scale > 0x2725) {
-        output_scale = 0x2725;
-      }
-      output_divisor = (uint32_t)((0x2726 - output_scale) * 10) / 0x22d;
-      if (mode_byte == 1) {
-        TIMER2->MR0 = parameter_frequency_adjust * 10 + 0x31c7 - output_scale;
-      }
-      if (mode_byte == 2) {
-        TIMER2->MR0 = parameter_frequency_adjust * 10 + 0x31db - output_scale;
-      }
-    }
-    if (frequency_hz_byte == 0x3c) {
-      output_scale = output_setpoint;
-      output_scale = output_scale * 75 / 100;
-      output_scale = output_scale / 100;
-      if (output_scale > 0x21fc) {
-        output_scale = 0x21fc;
-      }
-      output_divisor = (uint32_t)((0x21fd - output_scale) * 10) / 0x1e3;
-      if (mode_byte == 1) {
-        TIMER2->MR0 = parameter_frequency_adjust * 10 + 0x269f - output_scale;
-      }
-      if (mode_byte == 2) {
-        TIMER2->MR0 = parameter_frequency_adjust * 10 + 0x26b8 - output_scale;
-      }
-    }
-    TIMER2->TCR = 1;
-  }
-  return;
-}
-
-/* TIMER2 中断：重装 TIMER1 与 TIMER2 触发时序初值。 */
-void TIMER2_IRQHandler(void) {
-  TIMER2->IR = 0xff;
-  TIMER2->TCR = 2;
-  step_counter_byte = 0;
-  TIMER1->TCR = 2;
-  TIMER1->IR = 0xff;
-  TIMER1->MR0 = 0x31;
-  TIMER1->TCR = 1;
-  return;
-}
-
-/* TIMER1 中断：12 相触发脉冲扫描输出（sc 计数 0..0xf0，按段选择触发引脚）。 */
-void TIMER1_IRQHandler(void) {
-  volatile uint8_t *sc = &step_counter_byte;
-  volatile uint8_t *dir = &trig_dir_byte;
-  volatile uint8_t *tp = &parameter_phase_calib;
-  volatile uint8_t *c2 = &parameter_master_slave_offset;
-  volatile uint8_t *mb = &mode_byte;
-  volatile uint8_t *fh = &frequency_hz_byte;
-
-  TIMER1->IR = 0xff;
-  TIMER1->TCR = 2;
-  *sc = *sc + 1;
-
-  if (*sc % 0x14 == 0) {
-    if (*fh == 0x32) {
-      if (*dir == 0) {
-        TIMER1->MR0 = 0xc8 + *tp * 4;
-      }
-      if (*dir == 1) {
-        TIMER1->MR0 = 0xc8 + (0xc8 - *tp) * 4;
-      }
-    }
-    if (*fh == 0x3c) {
-      if (*dir == 0) {
-        TIMER1->MR0 = 0x82 + *tp * 2;
-      }
-      if (*dir == 1) {
-        TIMER1->MR0 = 0x82 + (0xc8 - *tp) * 2;
-      }
-    }
-  } else {
-    TIMER1->MR0 = 0x36;
-  }
-
-  if (*sc <= 0xf0) {
-    TIMER1->TCR = 1;
-  }
-
-  if (*sc <= 0x14)
-    *dir = 0;
-  if ((*sc > 0x14) && (*sc <= 0x28))
-    *dir = 1;
-  if ((*sc > 0x28) && (*sc <= 0x3c))
-    *dir = 0;
-  if ((*sc > 0x3c) && (*sc <= 0x50))
-    *dir = 1;
-  if ((*sc > 0x50) && (*sc <= 0x64))
-    *dir = 0;
-  if ((*sc > 0x64) && (*sc <= 0x78))
-    *dir = 1;
-  if ((*sc > 0x78) && (*sc <= 0x8c))
-    *dir = 0;
-  if ((*sc > 0x8c) && (*sc <= 0xa0))
-    *dir = 1;
-  if ((*sc > 0xa0) && (*sc <= 0xb4))
-    *dir = 0;
-  if ((*sc > 0xb4) && (*sc <= 0xc8))
-    *dir = 1;
-  if ((*sc > 0xc8) && (*sc <= 0xdc))
-    *dir = 0;
-  if ((*sc > 0xdc) && (*sc <= 0xf0))
-    *dir = 1;
-  if (*sc > 0xf0)
-    *dir = 0;
-
-  if ((*sc > 0) && (*sc <= 0x14)) {
-    if (*mb == 1) {
-      if (*sc % 2) {
-        FIO2->CLR = FIO2->CLR | 0x200;
-        FIO0->CLR = FIO0->CLR | 0x80000;
-      } else {
-        FIO2->SET = FIO2->SET | 0x200;
-        FIO0->SET = FIO0->SET | 0x80000;
-      }
-    } else {
-      if (*sc % 2) {
-        FIO0->CLR = FIO0->CLR | 0x20000;
-        FIO0->CLR = FIO0->CLR | 0x10000;
-      } else {
-        FIO0->SET = FIO0->SET | 0x20000;
-        FIO0->SET = FIO0->SET | 0x10000;
-      }
-    }
-  }
-
-  if ((*sc > 0x14) && (*sc <= 0x28)) {
-    if (*c2 < 0x64) {
-      if (*mb == 1) {
-        if (*sc % 2) {
-          FIO2->CLR = FIO2->CLR | 0x20;
-          FIO2->CLR = FIO2->CLR | 0x40;
-        } else {
-          FIO2->SET = FIO2->SET | 0x20;
-          FIO2->SET = FIO2->SET | 0x40;
-        }
-      } else {
-        if (*sc % 2) {
-          FIO2->CLR = FIO2->CLR | 0x40;
-          FIO0->CLR = FIO0->CLR | 0x100;
-        } else {
-          FIO2->SET = FIO2->SET | 0x40;
-          FIO0->SET = FIO0->SET | 0x100;
-        }
-      }
-    } else if (*c2 > 0x64) {
-      if (*mb == 1) {
-        if (*sc % 2) {
-          FIO0->CLR = FIO0->CLR | 0x100;
-          FIO2->CLR = FIO2->CLR | 0x40;
-        } else {
-          FIO0->SET = FIO0->SET | 0x100;
-          FIO2->SET = FIO2->SET | 0x40;
-        }
-      } else {
-        if (*sc % 2) {
-          FIO2->CLR = FIO2->CLR | 0x80;
-          FIO0->CLR = FIO0->CLR | 0x100;
-        } else {
-          FIO2->SET = FIO2->SET | 0x80;
-          FIO0->SET = FIO0->SET | 0x100;
-        }
-      }
-    }
-  }
-
-  if ((*sc > 0x28) && (*sc <= 0x3c)) {
-    if (*mb == 1) {
-      if (*sc % 2) {
-        FIO0->CLR = FIO0->CLR | 0x10000;
-        FIO0->CLR = FIO0->CLR | 0x80000;
-      } else {
-        FIO0->SET = FIO0->SET | 0x10000;
-        FIO0->SET = FIO0->SET | 0x80000;
-      }
-    } else {
-      if (*sc % 2) {
-        FIO0->CLR = FIO0->CLR | 0x80000;
-        FIO0->CLR = FIO0->CLR | 0x10000;
-      } else {
-        FIO0->SET = FIO0->SET | 0x80000;
-        FIO0->SET = FIO0->SET | 0x10000;
-      }
-    }
-  }
-
-  if ((*sc > 0x3c) && (*sc <= 0x50)) {
-    if (*c2 < 0x64) {
-      if (*mb == 1) {
-        if (*sc % 2) {
-          FIO0->CLR = FIO0->CLR | 0x100;
-          FIO2->CLR = FIO2->CLR | 0x40;
-        } else {
-          FIO0->SET = FIO0->SET | 0x100;
-          FIO2->SET = FIO2->SET | 0x40;
-        }
-      } else {
-        if (*sc % 2) {
-          FIO2->CLR = FIO2->CLR | 0x40;
-          FIO2->CLR = FIO2->CLR | 0x20;
-        } else {
-          FIO2->SET = FIO2->SET | 0x40;
-          FIO2->SET = FIO2->SET | 0x20;
-        }
-      }
-    } else if (*c2 > 0x64) {
-      if (*mb == 1) {
-        if (*sc % 2) {
-          FIO0->CLR = FIO0->CLR | 0x100;
-          FIO2->CLR = FIO2->CLR | 0x80;
-        } else {
-          FIO0->SET = FIO0->SET | 0x100;
-          FIO2->SET = FIO2->SET | 0x80;
-        }
-      } else {
-        if (*sc % 2) {
-          FIO2->CLR = FIO2->CLR | 0x40;
-          FIO0->CLR = FIO0->CLR | 0x100;
-        } else {
-          FIO2->SET = FIO2->SET | 0x40;
-          FIO0->SET = FIO0->SET | 0x100;
-        }
-      }
-    }
-  }
-
-  if ((*sc > 0x50) && (*sc <= 0x64)) {
-    if (*mb == 1) {
-      if (*sc % 2) {
-        FIO0->CLR = FIO0->CLR | 0x10000;
-        FIO0->CLR = FIO0->CLR | 0x20000;
-      } else {
-        FIO0->SET = FIO0->SET | 0x10000;
-        FIO0->SET = FIO0->SET | 0x20000;
-      }
-    } else {
-      if (*sc % 2) {
-        FIO0->CLR = FIO0->CLR | 0x80000;
-        FIO2->CLR = FIO2->CLR | 0x200;
-      } else {
-        FIO0->SET = FIO0->SET | 0x80000;
-        FIO2->SET = FIO2->SET | 0x200;
-      }
-    }
-  }
-
-  if ((*sc > 0x64) && (*sc <= 0x78)) {
-    if (*c2 < 0x64) {
-      if (*mb == 1) {
-        if (*sc % 2) {
-          FIO0->CLR = FIO0->CLR | 0x100;
-          FIO2->CLR = FIO2->CLR | 0x80;
-        } else {
-          FIO0->SET = FIO0->SET | 0x100;
-          FIO2->SET = FIO2->SET | 0x80;
-        }
-      } else {
-        if (*sc % 2) {
-          FIO2->CLR = FIO2->CLR | 0x100;
-          FIO2->CLR = FIO2->CLR | 0x20;
-        } else {
-          FIO2->SET = FIO2->SET | 0x100;
-          FIO2->SET = FIO2->SET | 0x20;
-        }
-      }
-    } else if (*c2 > 0x64) {
-      if (*mb == 1) {
-        if (*sc % 2) {
-          FIO0->CLR = FIO0->CLR | 0x80;
-          FIO2->CLR = FIO2->CLR | 0x80;
-        } else {
-          FIO0->SET = FIO0->SET | 0x80;
-          FIO2->SET = FIO2->SET | 0x80;
-        }
-      } else {
-        if (*sc % 2) {
-          FIO2->CLR = FIO2->CLR | 0x40;
-          FIO2->CLR = FIO2->CLR | 0x20;
-        } else {
-          FIO2->SET = FIO2->SET | 0x40;
-          FIO2->SET = FIO2->SET | 0x20;
-        }
-      }
-    }
-  }
-
-  if ((*sc > 0x78) && (*sc <= 0x8c)) {
-    if (*mb == 1) {
-      if (*sc % 2) {
-        FIO0->CLR = FIO0->CLR | 0x8000;
-        FIO0->CLR = FIO0->CLR | 0x20000;
-      } else {
-        FIO0->SET = FIO0->SET | 0x8000;
-        FIO0->SET = FIO0->SET | 0x20000;
-      }
-    } else {
-      if (*sc % 2) {
-        FIO0->CLR = FIO0->CLR | 0x40000;
-        FIO2->CLR = FIO2->CLR | 0x200;
-      } else {
-        FIO0->SET = FIO0->SET | 0x40000;
-        FIO2->SET = FIO2->SET | 0x200;
-      }
-    }
-  }
-
-  if ((*sc > 0x8c) && (*sc <= 0xa0)) {
-    if (*c2 < 0x64) {
-      if (*mb == 1) {
-        if (*sc % 2) {
-          FIO0->CLR = FIO0->CLR | 0x80;
-          FIO2->CLR = FIO2->CLR | 0x80;
-        } else {
-          FIO0->SET = FIO0->SET | 0x80;
-          FIO2->SET = FIO2->SET | 0x80;
-        }
-      } else {
-        if (*sc % 2) {
-          FIO2->CLR = FIO2->CLR | 0x100;
-          FIO0->CLR = FIO0->CLR | 0x80;
-        } else {
-          FIO2->SET = FIO2->SET | 0x100;
-          FIO0->SET = FIO0->SET | 0x80;
-        }
-      }
-    } else if (*c2 > 0x64) {
-      if (*mb == 1) {
-        if (*sc % 2) {
-          FIO0->CLR = FIO0->CLR | 0x80;
-          FIO2->CLR = FIO2->CLR | 0x100;
-        } else {
-          FIO0->SET = FIO0->SET | 0x80;
-          FIO2->SET = FIO2->SET | 0x100;
-        }
-      } else {
-        if (*sc % 2) {
-          FIO2->CLR = FIO2->CLR | 0x100;
-          FIO2->CLR = FIO2->CLR | 0x20;
-        } else {
-          FIO2->SET = FIO2->SET | 0x100;
-          FIO2->SET = FIO2->SET | 0x20;
-        }
-      }
-    }
-  }
-
-  if ((*sc > 0xa0) && (*sc <= 0xb4)) {
-    if (*mb == 1) {
-      if (*sc % 2) {
-        FIO0->CLR = FIO0->CLR | 0x8000;
-        FIO0->CLR = FIO0->CLR | 0x40000;
-      } else {
-        FIO0->SET = FIO0->SET | 0x8000;
-        FIO0->SET = FIO0->SET | 0x40000;
-      }
-    } else {
-      if (*sc % 2) {
-        FIO0->CLR = FIO0->CLR | 0x40000;
-        FIO0->CLR = FIO0->CLR | 0x8000;
-      } else {
-        FIO0->SET = FIO0->SET | 0x40000;
-        FIO0->SET = FIO0->SET | 0x8000;
-      }
-    }
-  }
-
-  if ((*sc > 0xb4) && (*sc <= 0xc8)) {
-    if (*c2 < 0x64) {
-      if (*mb == 1) {
-        if (*sc % 2) {
-          FIO0->CLR = FIO0->CLR | 0x80;
-          FIO2->CLR = FIO2->CLR | 0x100;
-        } else {
-          FIO0->SET = FIO0->SET | 0x80;
-          FIO2->SET = FIO2->SET | 0x100;
-        }
-      } else {
-        if (*sc % 2) {
-          FIO2->CLR = FIO2->CLR | 0x80;
-          FIO0->CLR = FIO0->CLR | 0x80;
-        } else {
-          FIO2->SET = FIO2->SET | 0x80;
-          FIO0->SET = FIO0->SET | 0x80;
-        }
-      }
-    } else if (*c2 > 0x64) {
-      if (*mb == 1) {
-        if (*sc % 2) {
-          FIO2->CLR = FIO2->CLR | 0x20;
-          FIO2->CLR = FIO2->CLR | 0x100;
-        } else {
-          FIO2->SET = FIO2->SET | 0x20;
-          FIO2->SET = FIO2->SET | 0x100;
-        }
-      } else {
-        if (*sc % 2) {
-          FIO2->CLR = FIO2->CLR | 0x100;
-          FIO0->CLR = FIO0->CLR | 0x80;
-        } else {
-          FIO2->SET = FIO2->SET | 0x100;
-          FIO0->SET = FIO0->SET | 0x80;
-        }
-      }
-    }
-  }
-
-  if ((*sc > 0xc8) && (*sc <= 0xdc)) {
-    if (*mb == 1) {
-      if (*sc % 2) {
-        FIO2->CLR = FIO2->CLR | 0x200;
-        FIO0->CLR = FIO0->CLR | 0x40000;
-      } else {
-        FIO2->SET = FIO2->SET | 0x200;
-        FIO0->SET = FIO0->SET | 0x40000;
-      }
-    } else {
-      if (*sc % 2) {
-        FIO0->CLR = FIO0->CLR | 0x20000;
-        FIO0->CLR = FIO0->CLR | 0x8000;
-      } else {
-        FIO0->SET = FIO0->SET | 0x20000;
-        FIO0->SET = FIO0->SET | 0x8000;
-      }
-    }
-  }
-
-  if ((*sc > 0xdc) && (*sc <= 0xf0)) {
-    if (*c2 < 0x64) {
-      if (*mb == 1) {
-        if (*sc % 2) {
-          FIO2->CLR = FIO2->CLR | 0x20;
-          FIO2->CLR = FIO2->CLR | 0x100;
-        } else {
-          FIO2->SET = FIO2->SET | 0x20;
-          FIO2->SET = FIO2->SET | 0x100;
-        }
-      } else {
-        if (*sc % 2) {
-          FIO2->CLR = FIO2->CLR | 0x80;
-          FIO0->CLR = FIO0->CLR | 0x100;
-        } else {
-          FIO2->SET = FIO2->SET | 0x80;
-          FIO0->SET = FIO0->SET | 0x100;
-        }
-      }
-    } else if (*c2 > 0x64) {
-      if (*mb == 1) {
-        if (*sc % 2) {
-          FIO2->CLR = FIO2->CLR | 0x20;
-          FIO2->CLR = FIO2->CLR | 0x40;
-        } else {
-          FIO2->SET = FIO2->SET | 0x20;
-          FIO2->SET = FIO2->SET | 0x40;
-        }
-      } else {
-        if (*sc % 2) {
-          FIO2->CLR = FIO2->CLR | 0x80;
-          FIO0->CLR = FIO0->CLR | 0x80;
-        } else {
-          FIO2->SET = FIO2->SET | 0x80;
-          FIO0->SET = FIO0->SET | 0x80;
-        }
-      }
-    }
-  }
-
-  if (*sc > 0xf0) {
-    *sc = 0;
   }
   return;
 }

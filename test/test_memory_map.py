@@ -10,7 +10,7 @@ import firmware_runner as fw
 
 def main():
     memory = fw.parse_memory_map()
-    assert len(memory) >= 250, f"内存映射条目过少: {len(memory)}"
+    assert len(memory) >= 275, f"内存映射条目过少: {len(memory)}"
 
     expected = {
         "system_tick_ready": ("uint8_t", 0x10000006),
@@ -37,18 +37,28 @@ def main():
     assert memory["modbus_rx_buffer"] == ("pointer", "uint8_t", 0x10002278)
     assert memory["adc_channel0_samples"] == ("pointer", "uint32_t", 0x10002110)
 
+    header = (fw.FIRMWARE_DIR / "include" / "app" / "parameters.h").read_text(encoding="utf-8")
+    register_names = {
+        name: int(value, 0)
+        for name, value in re.findall(
+            r"^\s*(EEPROM_REG_\w+)\s*=\s*(0x[0-9A-Fa-f]+|\d+),?", header, re.M
+        )
+    }
     text = (fw.FIRMWARE_DIR / "src" / "app" / "parameters.c").read_text(encoding="utf-8")
     start = text.index("eeprom_parameter_table[]")
     end = text.index("};", start)
     table_text = text[start:end]
     entries = []
     for match in re.finditer(
-        r"\{\s*&\s*(\w+)\s*,\s*&\s*(\w+)\s*,\s*(0x[0-9A-Fa-f]+|\d+)\s*,\s*"
+        r"\{\s*&\s*(\w+)\s*,\s*&\s*(\w+)\s*,\s*"
+        r"(EEPROM_REG_\w+|0x[0-9A-Fa-f]+|\d+)\s*,\s*"
         r"(PARAMETER_STORAGE_(?:BYTE|WORD))\s*\}",
         table_text,
         re.S,
     ):
-        entries.append((match.group(1), match.group(2), int(match.group(3), 0), match.group(4)))
+        register = match.group(3)
+        register_value = register_names[register] if register in register_names else int(register, 0)
+        entries.append((match.group(1), match.group(2), register_value, match.group(4)))
     assert len(entries) == 57, f"EEPROM 参数表条目数: {len(entries)}"
 
     used_registers = {}

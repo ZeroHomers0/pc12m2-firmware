@@ -86,7 +86,7 @@ def main():
         text_value = bytes(uc.mem_read(pointer, 64)).split(b"\0")[0].decode("gbk")
         assert text_value == expected_text, (hex(addr), text_value, expected_text)
 
-    lcd = (fw.FIRMWARE_DIR / "src" / "drivers" / "lcd.c").read_text(encoding="utf-8")
+    lcd = (fw.FIRMWARE_DIR / "src" / "drivers" / "lcd_resources.c").read_text(encoding="utf-8")
     assert 'ext_char8_map[] = "/GJKLQY"' in lcd
     for code in ("0xd3ef", "0xd1d4", "0xd4f1", "0xcec4"):
         assert code in lcd, f"缺少语言页字形: {code}"
