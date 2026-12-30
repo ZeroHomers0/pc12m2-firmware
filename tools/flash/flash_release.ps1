@@ -83,6 +83,10 @@ if ($DryRun) { Write-Host "== dry-run：仅校验，不烧写。完成。"; exit
 
 # ---- 3. 检查打包版 J-Link ----
 if (-not $JLink) { Write-Error "未找到打包版 J-Link（脚本旁 jlink\ 或仓库 tools\jlink\ 均无）"; exit 1 }
+$JLinkDir = Split-Path $JLink -Parent
+foreach ($file in @((Join-Path $JLinkDir "JLink_x64.dll"), (Join-Path $JLinkDir "JLinkARM.dll"))) {
+  if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { Write-Error "缺少 J-Link 运行文件: $file"; exit 1 }
+}
 
 # ---- 3.1 检查/安装 J-Link USB 驱动 ----
 function Test-JLinkUsbDriver {

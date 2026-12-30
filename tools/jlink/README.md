@@ -7,7 +7,7 @@
 
 | 文件 | 说明 |
 |---|---|
-| `JLink.exe` + `JLinkARM.dll` | 32 位 Commander 核心。已验证脱离安装独立运行：同目录加载 DLL 成功 |
+| `JLink.exe` + `JLink_x64.dll` + `JLinkARM.dll` | Commander 及运行库。随包提供的 `JLink.exe` 为 64 位，需要同目录的 `JLink_x64.dll` |
 | `vcruntime140*.dll` / `msvcp140*.dll` / `concrt140.dll` / `vccorlib140.dll` | VC++ 运行库，免装 redist |
 | `USBDriver/x64/` + `InstDrivers.exe` | 驱动兜底：首次插 J-Link 未自动识别时运行 `InstDrivers.exe` 装驱动 |
 
