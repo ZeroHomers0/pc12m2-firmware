@@ -8,11 +8,7 @@
 
 /* UART3 初始化：RS-485 方向引脚、PCONP 上电、PINSEL 复用、波特率分频、
  * 帧格式（由 parameter_frame_mode 选择）、FIFO 清空与中断使能。 */
-void uart3_init(void) {
-  uint32_t baud_index;
-  uint32_t baud_rate;
-  uint32_t factor;
-  uint16_t divisor;
+void uart3_init(uint16_t fallback_divisor) {
   uint8_t frame_mode;
 
   FIO1->DIR = FIO1->DIR | 0x20000000; /* P1.29 RS-485 方向输出 */
@@ -36,29 +32,25 @@ void uart3_init(void) {
     UART3->LCR = 0x83;
   }
 
-  /* 波特率分频：divisor = PCLK(1500000) / (baud × factor / 1000)。 */
-  baud_index = parameter_baud_index;
-  factor = UART3_BAUD_FACTOR_0;
-  if (baud_index < 3) {
-    factor = UART3_BAUD_FACTOR_0;
+  /* 档位有效时按 PCLK / (baud × factor / 1000) 计算，否则使用调用方的分频值。 */
+  uint32_t baud_index = parameter_baud_index;
+  uint16_t divisor = fallback_divisor;
+  if (baud_index <= 7) {
+    uint32_t factor = UART3_BAUD_FACTOR_0;
+    if (baud_index == 3) {
+      factor = UART3_BAUD_FACTOR_3;
+    } else if (baud_index == 4) {
+      factor = UART3_BAUD_FACTOR_4;
+    } else if (baud_index == 5) {
+      factor = UART3_BAUD_FACTOR_5;
+    } else if (baud_index == 6) {
+      factor = UART3_BAUD_FACTOR_6;
+    } else if (baud_index == 7) {
+      factor = UART3_BAUD_FACTOR_7;
+    }
+    uint32_t baud_rate = modbus_baud_rate_table[baud_index];
+    divisor = (uint16_t)(1500000UL / ((baud_rate * factor) / 1000));
   }
-  if (baud_index == 3) {
-    factor = UART3_BAUD_FACTOR_3;
-  }
-  if (baud_index == 4) {
-    factor = UART3_BAUD_FACTOR_4;
-  }
-  if (baud_index == 5) {
-    factor = UART3_BAUD_FACTOR_5;
-  }
-  if (baud_index == 6) {
-    factor = UART3_BAUD_FACTOR_6;
-  }
-  if (baud_index == 7) {
-    factor = UART3_BAUD_FACTOR_7;
-  }
-  baud_rate = modbus_baud_rate_table[baud_index];
-  divisor = (uint16_t)(1500000UL / ((uint32_t)(baud_rate * factor) / 1000));
   UART3->DLM = (uint8_t)(divisor >> 8);
   UART3->DLL = (uint8_t)divisor;
 
@@ -109,7 +101,7 @@ void uart3_rx_timeout_monitor(void) {
   comm_scan_timer = comm_scan_timer + 1;
   if (comm_scan_timer > 0x12c) {
     comm_scan_timer = 0;
-    uart3_init();
+    uart3_init(0);
   }
   if (comm_state == 1) {
     comm_tx_count = comm_tx_count + 1;

@@ -54,7 +54,7 @@ void main(void) {
   eint1_init();
   eint2_init();
   eint3_init();
-  uart3_init();
+  uart3_init(0x15);
   delay_startup_settle();
   display_show_main_screen();
   auth_verify_loop();
